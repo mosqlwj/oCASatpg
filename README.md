@@ -1,3 +1,1 @@
-# oATPG 
-# test
-
+# OpenATPG

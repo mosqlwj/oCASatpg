@@ -1,0 +1,7 @@
+add_pi bs clock din[0] din[10] din[11] din[12] din[13] din[14] din[15] din[16] din[17] din[18] din[19] din[1] din[20] din[21] din[22] din[23] din[24] din[25] din[26] din[27] din[28] din[29] din[2] din[30] din[31] din[3] din[4] din[5] din[6] din[7] din[8] din[9] hold na reset sel test_si test_se
+add_po aux[0] aux[1] aux[2] dout[0] dout[10] dout[11] dout[12] dout[13] dout[14] dout[15] dout[16] dout[17] dout[18] dout[19] dout[1] dout[2] dout[3] dout[4] dout[5] dout[6] dout[7] dout[8] dout[9] test_so
+add_si test_si
+add_so test_so
+add_clk clock 0
+add_scan_chain 1 test_si test_so
+add_se test_se 1

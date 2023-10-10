@@ -1,0 +1,7 @@
+add_pi BS16_n CLOCK Datai[0] Datai[10] Datai[11] Datai[12] Datai[13] Datai[14] Datai[15] Datai[16] Datai[17] Datai[18] Datai[19] Datai[1] Datai[20] Datai[21] Datai[22] Datai[23] Datai[24] Datai[25] Datai[26] Datai[27] Datai[28] Datai[29] Datai[2] Datai[30] Datai[31] Datai[3] Datai[4] Datai[5] Datai[6] Datai[7] Datai[8] Datai[9] HOLD NA_n READY_n RESET test_si test_se
+add_po ADS_n Address[0] Address[10] Address[11] Address[12] Address[13] Address[14] Address[15] Address[16] Address[17] Address[18] Address[19] Address[1] Address[20] Address[21] Address[22] Address[23] Address[24] Address[25] Address[26] Address[27] Address[28] Address[29] Address[2] Address[3] Address[4] Address[5] Address[6] Address[7] Address[8] Address[9] BE_n[0] BE_n[1] BE_n[2] BE_n[3] D_C_n Datao[0] Datao[10] Datao[11] Datao[12] Datao[13] Datao[14] Datao[15] Datao[16] Datao[17] Datao[18] Datao[19] Datao[1] Datao[20] Datao[21] Datao[22] Datao[23] Datao[24] Datao[25] Datao[26] Datao[27] Datao[28] Datao[29] Datao[2] Datao[30] Datao[31] Datao[3] Datao[4] Datao[5] Datao[6] Datao[7] Datao[8] Datao[9] M_IO_n W_R_n test_so
+add_si test_si
+add_so test_so
+add_clk CLOCK 0
+add_scan_chain 1 test_si test_so
+add_se test_se 1
