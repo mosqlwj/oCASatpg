@@ -8,7 +8,7 @@ The circuit file is a *specific defined file type*. It is transformed from netli
 
 If you have any questions about the oATPG, or if you want to transform your netlist verilog file to the supported file type of oATPG, please contact `liwenjie@castest.com.cn`, or if you have any questions about ATPG code in oATPG, please contact `wanghui@castest.com.cn`.
 
-If you want to know more about the commercial version of ATPG, which has much better performance than the opensource version, please contact us by `yejing@castest.com.cn`
+If you want to know more about the commercial version of ATPG, which has much better performance than the open source version, please contact  `yejing@castest.com.cn`
 
 
 ## Directory   
