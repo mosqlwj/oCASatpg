@@ -47,6 +47,7 @@ struct SAF_LEVEL_CMP {
   }
 };
 
+// 固定型故障列表
 class SAFList {
 public:
   SAFList() {}

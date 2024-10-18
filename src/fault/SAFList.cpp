@@ -42,6 +42,7 @@ void SAFList::SetInternalSAFs() {
 
 }
 
+// 内部生成故障
 void SAFList::GenerateInternalSAFs() {
   Gate* gptr = nullptr;
   SAF* fptr = nullptr;
