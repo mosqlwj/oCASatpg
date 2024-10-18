@@ -11,9 +11,9 @@ set(BUILD_SHARED_LIBS OFF)
 #set(CMAKE_CXX_COMPILER "/usr/bin/g++-9")
 #set(CMAKE_C_COMPILER  "/usr/bin/gcc-9")
 
-project(ICTest
+project(CASDFTcore
         VERSION 1.1.0
-        DESCRIPTION "CASTest DFT Tool"
+        DESCRIPTION "CASTest ATPG Tool"
         LANGUAGES C CXX   # Support C & CPP language
         )
 find_package(OpenMP)
