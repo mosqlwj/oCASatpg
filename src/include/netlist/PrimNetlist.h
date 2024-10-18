@@ -24,6 +24,7 @@ struct GateStatus {
   bool is_blocked_by_constraint_{false};
 };
 
+// primitive 网表
 class PrimNetlist {
  public:
   PrimNetlist()

@@ -12,6 +12,7 @@
 
 namespace ictest {
 
+// 清空
 void PrimNetlist::ClearPrimNetlist() {
   for (auto& gate : prim_netlist_) {
     if (gate != nullptr) {
@@ -47,6 +48,7 @@ void PrimNetlist::ClearPrimNetlist() {
   ct2values_.clear();
 }
 
+// 初始化
 void PrimNetlist::InitPrimNetlist() {
   top_module_name_ = "";
   num_gates_ = 0;
@@ -60,6 +62,7 @@ void PrimNetlist::ResizePrimNetlist() {
   prim_netlist_.shrink_to_fit();
 }
 
+//读取VY文件
 bool PrimNetlist::ReadPrimVY(const std::string& vy_file) {
   std::ifstream fin(vy_file);
   if (!fin.is_open()) {
@@ -200,6 +203,7 @@ bool PrimNetlist::ReadPrimVY(const std::string& vy_file) {
   return true;
 }
 
+// 连接电路
 void PrimNetlist::ConnectPrimNetlist() {
   std::vector<bool> visited(num_gates_, false);
   std::map<int, bool> ste_in;
@@ -332,6 +336,7 @@ void PrimNetlist::AddBranchGates() {
   }
 }
 
+// 网表层次化算法
 void PrimNetlist::Levelize() {
   SetDPI();
   SetLevelPrimNetlist();

@@ -38,6 +38,7 @@ void CellNetlist::InitCellNetlist() {
   cellname2cell_.clear();
 }
 
+// 读取cell vy文件
 bool CellNetlist::ReadCellVy(const std::string& vy_path) {
   std::ifstream fin(vy_path);
   if (!fin.is_open()) {
@@ -131,6 +132,7 @@ bool CellNetlist::ReadCellVy(const std::string& vy_path) {
   return true;
 }
 
+// 连接库单元
 void CellNetlist::ConnectCellNetlist(PrimNetlist* prim_netlist) {
   // add fanouts
   for (int i = 0; i < num_cells_; ++i) {
@@ -189,6 +191,7 @@ void CellNetlist::ConnectCellNetlist(PrimNetlist* prim_netlist) {
   }
 }
 
+// 设置库单元边界
 void CellNetlist::SetCellBorder() {
   for (auto cell : cell_netlist_) {
     LOG_ASSERT(cell, "cell nullptr");
@@ -216,6 +219,7 @@ void CellNetlist::SetCellBorder() {
   }
 }
 
+// 检查合法性
 // todo
 bool CellNetlist::CheckCellNetlistValidation() { return false; }
 

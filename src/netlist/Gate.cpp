@@ -4,6 +4,7 @@
 #include "netlist/Gate.h"
 namespace ictest {
 
+// 获取控制值
 LogicValue Gate::GetCtrInVal() const {
   switch (g_type_) {
     case GType::G_AND:
@@ -19,6 +20,7 @@ LogicValue Gate::GetCtrInVal() const {
   return LogicValue::LOGIC_X;
 }
 
+// 获取控制值
 LogicValue Gate::GetCtrOutVal() const {
   switch (g_type_) {
     case GType::G_AND:
@@ -34,6 +36,7 @@ LogicValue Gate::GetCtrOutVal() const {
   return LogicValue::LOGIC_X;
 }
 
+// 获取非控制值
 LogicValue Gate::GetNonCtrInVal() const {
   switch (g_type_) {
     case GType::G_AND:
@@ -49,6 +52,7 @@ LogicValue Gate::GetNonCtrInVal() const {
   return LogicValue::LOGIC_X;
 }
 
+// 获取非控制值
 LogicValue Gate::GetNonCtrOutVal() const {
   switch (g_type_) {
     case GType::G_AND:

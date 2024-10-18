@@ -12,6 +12,7 @@
 
 namespace ictest {
 
+// primitive gate
 class Gate {
  public:
   Gate() {}

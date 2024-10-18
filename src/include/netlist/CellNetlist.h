@@ -11,7 +11,7 @@
 #include "PrimNetlist.h"
 
 namespace ictest {
-
+//库单元网表
 class CellNetlist {
  public:
   CellNetlist() {}

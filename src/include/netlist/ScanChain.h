@@ -12,6 +12,7 @@
 #include "Gate.h"
 
 namespace ictest {
+  //扫描链
 class ScanChain {
  public:
   ScanChain(const std::string& chain_name, Gate* si, Gate* so)
