@@ -15,6 +15,7 @@
 
 namespace ictest {
 
+// ATPG执行引擎
 class ATPGEngine {
 public:
   ATPGEngine(PrimNetlist *prim, SimEngine *sim, SAFList *saf_list,

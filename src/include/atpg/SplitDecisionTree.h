@@ -14,6 +14,7 @@ class SplitDecisionTree;
 
 enum DecType { TEST_ROOT, PROPAGATION, GOOD_JUSTIFY, BAD_JUSTIFY };
 
+// 决策树
 class SplitSiblingTreeNode {
 public:
   SplitSiblingTreeNode() {

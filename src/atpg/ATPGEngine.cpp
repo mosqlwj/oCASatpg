@@ -332,6 +332,8 @@ void ATPGEngine::GenerateSCPatForSA(
  */
 void ATPGEngine::GeneratePIPatForSA(
     SAFTest *saf_test_generator, std::vector<std::vector<int>> &atpg_pi_pat) {
+
+  // 获取pi向量    
   atpg_pi_pat.resize(prim_->NumPIs(), std::vector<int>(3, LOGIC_x));
   for (int p_id = 0; p_id < prim_->GetPIGates().size(); p_id++) {
     auto pi_gate = prim_->GetPIGates()[p_id];
@@ -372,6 +374,7 @@ void ATPGEngine::GeneratePIPatForSA(
  */
 void ATPGEngine::GenerateFinalSCPatternForSimulation(
     std::vector<std::vector<std::vector<int>>> &atpg_sc_pats) {
+  // 获取扫描单元向量
   for (auto &sc_pat : atpg_sc_pats) {
     for (int i = 0; i < prim_->ScanChains().size(); ++i) {
       for (int j = 0; j < prim_->ScanChains()[i]->ScanChainDFFs().size(); ++j) {

@@ -9,6 +9,7 @@
 
 namespace ictest {
 
+// ATPG核心代码，基于D算法
 class SAFTest : public ATPGCommons {
 public:
   SAFTest(PrimNetlist *prim, SimEngine *sim) {

@@ -154,6 +154,7 @@ void ATPGCommons::GetRegisterInfo() {
  * Search from clock, stop when encountering DFF/DLATCH
  */
 void ATPGCommons::MarkClkCone() {
+  // 标记函数
   is_clk_cone_.assign(prim_->NumGates(), false);
   std::queue<Gate *> que;
   for (auto &clk : prim_->GetClkGates()) {

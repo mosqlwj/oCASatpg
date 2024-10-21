@@ -56,6 +56,7 @@ void SAFTest::InitSAFTestStatus() {
   ImplyATPGConstraints();
 }
 
+// 约束的蕴含
 void SAFTest::ImplyATPGConstraints() {
   pre_imply_ = true;
   std::vector<Gate *> manda_imply_good, manda_imply_bad;
@@ -125,6 +126,7 @@ void SAFTest::MarkFaultCone() {
   }
 }
 
+// 搜索support region
 void SAFTest::FindFaultSupportRegion() {
   int ffr_id = gate_ffr_id_[faulty_gate_->GetGId()];
   FreeFanoutRegion *ffr = free_fanout_regions_[ffr_id];

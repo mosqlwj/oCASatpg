@@ -46,6 +46,7 @@ inline bool faulty_val(int val) {
   return false;
 }
 
+
 const int GOOD_VALUE[9] = {LOGIC_0, LOGIC_1, LOGIC_x, LOGIC_1, LOGIC_0,
                            LOGIC_0, LOGIC_x, LOGIC_1, LOGIC_x};
 const int BAD_VALUE[9] = {LOGIC_0, LOGIC_1, LOGIC_x, LOGIC_0, LOGIC_1,
@@ -58,6 +59,7 @@ const int NINE_VALUE[3][3] = {
     {LOGIC_F0, LOGIC_F1, LOGIC_x}  // x
 };
 
+// 逻辑计算表
 // five-logic system
 const int and_table_five[5][5] = {
     //  0        1        x        S1       S0
