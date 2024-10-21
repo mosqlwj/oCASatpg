@@ -43,8 +43,8 @@ target_include_directories(ictest PUBLIC ${PROJECT_SOURCE_DIR}/thirdparty/boost/
 target_include_directories(ictest PUBLIC ${PROJECT_SOURCE_DIR}/thirdparty/CLI11)
 target_include_directories(ictest PUBLIC ${PROJECT_SOURCE_DIR}/thirdparty/prompt)
 target_include_directories(ictest PUBLIC ${PROJECT_SOURCE_DIR}/thirdparty/nlohmann)
+target_link_libraries(ictest PUBLIC spdlog_header_only)
 
-#target_link_libraries(ictest-shell PUBLIC spdlog_header_only)
 #target_include_directories(ictest-shell PUBLIC ${PROJECT_SOURCE_DIR}/thirdparty/boost/linux/include)
 #target_include_directories(ictest-shell PUBLIC ${PROJECT_SOURCE_DIR}/thirdparty/CLI11)
 #target_include_directories(ictest-shell PUBLIC ${PROJECT_SOURCE_DIR}/thirdparty/prompt)

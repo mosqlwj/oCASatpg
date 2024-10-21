@@ -13,6 +13,6 @@ function(ictest_test test_file)
     add_test(NAME ${test_target_name} COMMAND ${test_target_name})
 endfunction(ictest_test)
 
-// 测试ATPG
+#测试ATPG
 ictest_test(TestATPG.cpp)
 
