@@ -72,7 +72,7 @@ void RunSingleSAF(const std::string prim_vy_path,
   cnlist->CheckCellNetlistValidation();
 
 
-  // 3. spf flow
+  // 3. spf flow， DRC analysis
   ictest::STILParser* stil_parser = new ictest::STILParser();
   stil_parser->ReadICTestSPF(spf_path);
   ictest::DRC* drc = new ictest::DRC(pnlist, stil_parser);
@@ -117,6 +117,7 @@ void runFault() {
 }
 TEST(TestATPG, TestFault) { runFault(); }
 
+// 主函数
 int main(int argc, char** argv) {
   std::cout << "Start test all ATPG" << std::endl;
   testing::InitGoogleTest(&argc, argv);

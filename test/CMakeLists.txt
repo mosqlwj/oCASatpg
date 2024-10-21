@@ -4,7 +4,7 @@
 #set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -O0")
 #set(CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG} -O0")
 
-# add uint test function
+# cmake测试函数
 function(ictest_test test_file)
     # get file name
     get_filename_component(test_target_name ${test_file} NAME_WE)
@@ -13,5 +13,6 @@ function(ictest_test test_file)
     add_test(NAME ${test_target_name} COMMAND ${test_target_name})
 endfunction(ictest_test)
 
+// 测试ATPG
 ictest_test(TestATPG.cpp)
 
