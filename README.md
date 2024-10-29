@@ -1,6 +1,6 @@
-## CASTEST oATPG v1.0   
+## CASTEST oCASatpg v1.0   
 
-The oATPG is developed by `CASTEST`(中科鉴芯). 
+The oCASatpg is developed by `CASTEST`(中科鉴芯). 
 
 It contains a fault simulator and an ATPG core. It supports combinational or fully scanned circuit.
 
@@ -37,7 +37,7 @@ C++ 17
 
 ## Build
 ```shell
-cd oATPG
+cd oCASatpg
 mkdir build
 cd build
 cmake ..
