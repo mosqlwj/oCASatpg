@@ -11,8 +11,8 @@ set(BUILD_SHARED_LIBS OFF)
 #set(CMAKE_CXX_COMPILER "/usr/bin/g++-9")
 #set(CMAKE_C_COMPILER  "/usr/bin/gcc-9")
 
-project(CASDFTcore
-        VERSION 1.1.0
+project(oCASatpg
+        VERSION 1.0.0
         DESCRIPTION "CASTest ATPG Tool"
         LANGUAGES C CXX   # Support C & CPP language
         )
