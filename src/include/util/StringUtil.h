@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 CASTest Corporation Limited
+// SPDX-FileCopyrightText: 2023-2025 CASTest Corporation Limited
 // SPDX-License-Identifier: LGPL-v3
 
 #ifndef ICTEST_STRINGUTIL_H

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2023 CASTest Corporation Limited
+// SPDX-FileCopyrightText: 2023 CASTest-2025 Corporation Limited
 // SPDX-License-Identifier: LGPL-v3
 
 #include "netlist/Gate.h"
