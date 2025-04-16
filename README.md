@@ -1,6 +1,6 @@
 ## CASTEST oCASatpg v1.0   
 
-The oCASatpg is developed by `CASTEST`(中科鉴芯). 
+The oCASatpg is developed by `CASTEST`(中科鉴芯) and `Institute of Computing Technology, Chinese Academy of Sciences`(中国科学院计算技术研究所). 
 
 It contains a fault simulator and an ATPG core. It supports combinational or fully scanned circuit.
 
