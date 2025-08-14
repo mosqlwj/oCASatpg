@@ -57,6 +57,11 @@ namespace ictest {
               __FILE__, __LINE__);                                        \
     LOG_BREAK                                                             \
   }
+#define SET_LOG_LEVEL(log_level)                                                \
+  if (spdlog::get(LOG_DEFAULT_LOGGER_NAME) != nullptr) {         \
+    spdlog::get(LOG_DEFAULT_LOGGER_NAME)->set_level(log_level); \
+    spdlog::get(LOG_DEFAULT_LOGGER_NAME)->flush_on(log_level); \
+  }
 #else
 // Disable logging for release builds
 #define LOG_TRACE(...) (void)0

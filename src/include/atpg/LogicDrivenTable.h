@@ -10,7 +10,6 @@
 
 namespace ictest {
 
-// 逻辑驱动表
 class LogicDrivenTable {
 public:
   LogicDrivenTable(PrimNetlist *prim_netlist) {

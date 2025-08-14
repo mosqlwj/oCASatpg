@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2023-2025 CASTest Corporation Limited
 // SPDX-FileCopyrightText: 2023-2025 Institute of Computing Technology, Chinese Academy of Sciences
 // SPDX-License-Identifier: LGPL-v3
-
 #include "stil/STILParser.h"
 
 #include <fstream>
@@ -52,7 +51,9 @@ bool STILParser::ReadICTestSPF(const std::string& spf_name) {
       ReadInputValue(iss, ct2value_);
     } else if (cmd == "add_scan_chain") {
       ReadScanChain(iss, scan_chain_defs_);
-    } else {
+    } else if (cmd == "add_master_clk") {
+      ReadInputNames(iss, master_clk_names_);
+    }else{
       LOG_ERROR("ERROR:unsupported .ictest.spf command");
     }
   }

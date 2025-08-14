@@ -74,6 +74,10 @@ void PatternParser::LoadInternalFullScanPatternForSAF(
     std::vector<std::vector<std::vector<int>>>& serial_pi_pats,
     std::vector<std::vector<std::vector<int>>>& serial_sc_pats,
     std::vector<Pattern>& parallel_patterns, bool set_x_2_rand01) {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+	  report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] PatternParser::LoadInternalFullScanPatternForSAF")
+  }
   val64_t value;
   std::vector<Pattern> serial_patterns;
   int pat_nums = serial_pi_pats.size();
@@ -114,6 +118,9 @@ void PatternParser::LoadInternalFullScanPatternForSAF(
           LOG_ASSERT(false, "ERROR: not support scan chain values");
         }
         sc_pc.AddInputVal(i, value);
+        val64_t out_value;
+//        out_value.SetX();
+//        sc_pc.AddOutputVal(i, out_value);
       }
     }
     sp.AddPattern(sc_pc);
@@ -152,6 +159,12 @@ void PatternParser::LoadInternalFullScanPatternForSAF(
         pi_pc.AddInputVal(j, value);
       }
     }
+//    for (int i = 0; i < pnlist_->NumPOs(); i++) {
+//      for (int j = 0; j < MAX_FRAME_NUM; j++) {
+//        value.SetX();
+//        pi_pc.AddOutputVal(j, value);
+//      }
+//    }
     sp.AddPattern(pi_pc);
     sp.SetPatternCycleNums();
     serial_patterns.emplace_back(sp);
@@ -223,17 +236,57 @@ bool PatternParser::ReadPatternFile(const std::string& pattern_file) {
   return true;
 }
 
-void PatternParser::ReportPattern() {
+void PatternParser::ReportPattern(bool report_sim_val) {
   LOG_INFO("{:^55}", "## Report Pattern ##");
   LOG_INFO("{:^20}:     {:<}", "Pattern Nums", serial_pattern_sets_.size());
+  if (report_sim_val) {
+    LOG_INFO("{:<20}", "Parallel Patterns 0-64: ")
+    if (parallel_pattern_sets_.empty() && !serial_pattern_sets_.empty()) {
+      TransformSerialToParallelForSAF(serial_pattern_sets_, parallel_pattern_sets_, false);
+    }
+    for (int j = 0; j < parallel_pattern_sets_[0].GetPattern().size(); j++) {
+      auto pc_type = parallel_pattern_sets_[0].GetPattern()[j].GetPatternCycleType();
+      if (pc_type == PatternCycleType::LOAD_UNLOAD_PCT) {
+        LOG_INFO("{:<15}:     {:<}", "Pattern Type", "LOAD")
+      } else {
+        LOG_INFO("{:<15}:     {:<}", "Pattern Type", "CAPTURE")
+      }
+      auto input_vals = parallel_pattern_sets_[0].GetPattern()[j].GetInputVal();
+      for (int k = 0; k < input_vals.size(); k++) {
+        LOG_INFO("{:<10}:     {:<}", "Input Cycle IDX", k)
+        for (auto &val: input_vals[k]) {
+          auto val_str = val.ToString();
+          std::reverse(val_str.begin(), val_str.end());
+          LOG_INFO("{:<10}:     {:<064b}", "Sim Val V0", val.v0_)
+          LOG_INFO("{:<10}:     {:<064b}", "Sim Val V1", val.v1_)
+          LOG_INFO("{:<10}:     {:<}", "Actual Val", val_str)
+        }
+      }
+      auto output_vals = parallel_pattern_sets_[0].GetPattern()[j].GetOutputVal();
+      for (int k = 0; k < output_vals.size(); k++) {
+        LOG_INFO("{:<15}:     {:<}", "Output Cycle IDX", k)
+        for (auto &val: output_vals[k]) {
+          auto val_str = val.ToString();
+          std::reverse(val_str.begin(), val_str.end());
+          LOG_INFO("{:<10}:     {:<064b}", "Sim Val V0", val.v0_)
+          LOG_INFO("{:<10}:     {:<064b}", "Sim Val V1", val.v1_)
+          LOG_INFO("{:<10}:     {:<}", "Actual Val", val_str)
+        }
+      }
+    }
+  }
 }
 
-void PatternParser::DumpPatternFile(std::vector<Pattern>& serial_pattern_set,
-                                    const std::string& pattern_file) {
+void PatternParser::DumpPatternFile(const std::string& pattern_file) {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] PatternParser::DumpPatternFile")
+	}
   std::ofstream file(pattern_file);
   file << "[BEGIN]";
   file << "\n";
   for (int i = 0; i < serial_pattern_sets_.size(); i++) {
+    auto start_time = std::chrono::steady_clock::now();
     file << "[PATTERN_START]";
     file << "\n";
     auto& single_pattern = serial_pattern_sets_[i];
@@ -326,10 +379,130 @@ void PatternParser::DumpPatternFile(std::vector<Pattern>& serial_pattern_set,
     }
     file << "[PATTERN_END]\n";
     file << "\n";
+    auto end_time = std::chrono::steady_clock::now();
+    if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+	    report_detail_time_cnt_++;
+      auto cost_time = std::chrono::duration<double>(end_time - start_time);
+      LOG_INFO("[REPORT DETAIL RUNTIME] [DUMP PATTERN] Dump pattern {}, cost time: {:.5f}s", i, cost_time.count())
+    }
   }
   file << "[END]";
 }
 
+void PatternParser::DumpPatternFile(const std::string& pattern_file, std::vector<int> &pat2ignore) {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] PatternParser::DumpPatternFile")
+	}
+  std::ofstream file(pattern_file);
+  file << "[BEGIN]";
+  file << "\n";
+  for (int i = 0; i < serial_pattern_sets_.size(); i++) {
+    auto start_time = std::chrono::steady_clock::now();
+    if (std::find(pat2ignore.begin(), pat2ignore.end(), i) != pat2ignore.end()) {
+      continue;
+    }
+    file << "[PATTERN_START]";
+    file << "\n";
+    auto& single_pattern = serial_pattern_sets_[i];
+    auto& pattern_cycles = single_pattern.GetPattern();
+    for (int j = 0; j < pattern_cycles.size(); j++) {
+      auto& pc = pattern_cycles[j];
+      if (pc.GetPatternCycleType() == PatternCycleType::LOAD_UNLOAD_PCT) {
+        file << "[LOAD_UNLOAD_START]";
+        file << "\n";
+        auto& inputs = pc.GetInputVal();
+        auto& outputs = pc.GetOutputVal();
+        std::stringstream ss;
+        for (int k = 0; k < inputs.size(); k++) {
+          ss << "test_si ";
+          auto& si_vals = inputs[k];
+          for (auto& val : si_vals) {
+            ss << val.GetSerialValue();
+          }
+          ss << " test_so ";
+          auto& so_vals = outputs[k];
+          for (auto& val : so_vals) {
+            char c = val.GetSerialValue()[0];
+            switch (c) {
+              case '0':
+                ss << "L";
+                break;
+              case '1':
+                ss << "H";
+                break;
+              case 'X':
+                ss << "X";
+                break;
+              case 'Z':
+                ss << "Z";
+                break;
+              default:
+                break;
+            }
+          }
+          file << ss.str();
+          file << "\n";
+          ss.str("");
+        }
+        file << "[LOAD_UNLOAD_END]\n";
+        file << "\n";
+      } else if (pc.GetPatternCycleType() == PatternCycleType::CAPTURE_PCT) {
+        file << "[CAPTURE_START]";
+        file << "\n";
+        auto& inputs = pc.GetInputVal();
+        auto& outputs = pc.GetOutputVal();
+        std::stringstream ss;
+        LOG_ASSERT(inputs.size() == outputs.size(),
+                   "ERROR: capture pattern input size not equal output size");
+        for (int k = 0; k < inputs.size(); k++) {
+          ss << "_pi ";
+          auto& pi_vals = inputs[k];
+          for (auto& val : pi_vals) {
+            ss << val.GetSerialValue();
+          }
+
+          auto& po_vals = outputs[k];
+          if (!po_vals.empty()) {
+            ss << " _po ";
+          }
+          for (auto& val : po_vals) {
+            char c = val.GetSerialValue()[0];
+            switch (c) {
+              case '0':
+                ss << "L";
+                break;
+              case '1':
+                ss << "H";
+                break;
+              case 'X':
+                ss << "X";
+                break;
+              case 'Z':
+                ss << "Z";
+                break;
+              default:
+                break;
+            }
+          }
+          file << ss.str();
+          file << "\n";
+          ss.str("");
+        }
+        file << "[CAPTURE_END]\n";
+      }
+    }
+    file << "[PATTERN_END]\n";
+    file << "\n";
+    auto end_time = std::chrono::steady_clock::now();
+    if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+	    report_detail_time_cnt_++;
+      auto cost_time = std::chrono::duration<double>(end_time - start_time);
+      LOG_INFO("[REPORT DETAIL RUNTIME] [DUMP PATTERN] Dump pattern {}, cost time: {:.5f}s", i, cost_time.count())
+    }
+  }
+  file << "[END]";
+}
 
 void PatternParser::GetLoadUnloadStringLine(
     const std::vector<std::string>& lines, PatternCycle& pc) {
@@ -372,7 +545,7 @@ void PatternParser::GetLoadUnloadStringLine(
         val.Set1();
       } else if (elem == 'X') {
         val.SetX();
-      } else if (elem == 'T') {
+      } else if (elem == 'T' || elem == 'Z') {
         val.SetX();
       } else {
         LOG_ASSERT(false, "ERROR:not support stil unload vals:" + elem);

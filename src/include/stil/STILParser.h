@@ -65,7 +65,8 @@ class STILParser {
                   std::unordered_map<std::string, std::string>& names);
   void WriteScanChain(std::ofstream& file, std::string&& cmd,
                       std::vector<ScanChainDef>& scan_chains);
-
+  public:
+    std::vector<std::string> master_clk_names_;
  private:
   std::vector<std::string> pi_names_;
   std::vector<std::string> po_names_;
@@ -76,6 +77,7 @@ class STILParser {
   std::unordered_map<std::string, std::string> tm2value_;
   std::unordered_map<std::string, std::string> ct2value_;  // input constraint
   std::vector<ScanChainDef> scan_chain_defs_;
+
 };
 
 }  // namespace ictest

@@ -7,7 +7,6 @@
 
 namespace ictest {
 
-// 在pin上添加故障
 void Cell::AddSAFsAtInputPin(SAF* fptr, int32_t pin_id) {
   LOG_ASSERT(pin_id < GetInputPins().size(),
              "ERROR: pin_id < GetInputPins().size()");

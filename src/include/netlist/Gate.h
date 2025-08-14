@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2023-2025 CASTest Corporation Limited
 // SPDX-FileCopyrightText: 2023-2025 Institute of Computing Technology, Chinese Academy of Sciences
 // SPDX-License-Identifier: LGPL-v3
-
 #ifndef ICTEST_GATE_H
 #define ICTEST_GATE_H
 #include <cassert>
@@ -13,7 +12,6 @@
 
 namespace ictest {
 
-// primitive gate
 class Gate {
  public:
   Gate() {}

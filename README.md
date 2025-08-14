@@ -48,7 +48,7 @@ make
 ## Example
 run in `terminal`
 ```shell
-./build/test/TestATPG ./example/data/s27/s27_primitives.vy ./example/data/s27/s27_cells.vy ./example/data/s27/s27.ictest.spf ./example/data/s27/out
+./TestShell -e ./example/script/s38584.tcl  -o ./out
 ```
 
 

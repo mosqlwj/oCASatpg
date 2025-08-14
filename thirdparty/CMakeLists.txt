@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2023-2025 CASTest Corporation Limited
+# SPDX-FileCopyrightText: 2023-2025 Institute of Computing Technology, Chinese Academy of Sciences
+# SPDX-License-Identifier: LGPL-v3
 # 1. Reference pure .h lib
 # ---------------------------------------------------------------------------------------
 # add spdlog library

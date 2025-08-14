@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2023-2025 CASTest Corporation Limited
 // SPDX-FileCopyrightText: 2023-2025 Institute of Computing Technology, Chinese Academy of Sciences
 // SPDX-License-Identifier: LGPL-v3
-
 #include "netlist/PrimNetlist.h"
 #include <fstream>
 #include <map>
@@ -10,10 +9,11 @@
 #include <string>
 #include "common/Define.h"
 #include "util/Log.h"
+#include "netlist/CycleAnalysis.h"
+#include "common/Option.h"
 
 namespace ictest {
 
-// 清空
 void PrimNetlist::ClearPrimNetlist() {
   for (auto& gate : prim_netlist_) {
     if (gate != nullptr) {
@@ -49,7 +49,6 @@ void PrimNetlist::ClearPrimNetlist() {
   ct2values_.clear();
 }
 
-// 初始化
 void PrimNetlist::InitPrimNetlist() {
   top_module_name_ = "";
   num_gates_ = 0;
@@ -63,7 +62,6 @@ void PrimNetlist::ResizePrimNetlist() {
   prim_netlist_.shrink_to_fit();
 }
 
-//读取VY文件
 bool PrimNetlist::ReadPrimVY(const std::string& vy_file) {
   std::ifstream fin(vy_file);
   if (!fin.is_open()) {
@@ -157,6 +155,11 @@ bool PrimNetlist::ReadPrimVY(const std::string& vy_file) {
       if (prim_netlist_[gate_idx] != nullptr) {
         Gate* po = prim_netlist_[gate_idx];
         po->SetGType(static_cast<GType>(logic_id));
+        if (po->GetGType() == GType::G_DFF) {
+          dff_gates_.push_back(po);
+        } else if (po->GetGType() == GType::G_DLAT) {
+          dlat_gates_.emplace_back(po);
+        }
         po->SetInstName(name);
         po->SuccPinId().push_back(succ_pin_id);
 
@@ -204,7 +207,6 @@ bool PrimNetlist::ReadPrimVY(const std::string& vy_file) {
   return true;
 }
 
-// 连接电路
 void PrimNetlist::ConnectPrimNetlist() {
   std::vector<bool> visited(num_gates_, false);
   std::map<int, bool> ste_in;
@@ -267,6 +269,15 @@ void PrimNetlist::ConnectPrimNetlist() {
           gate_que.push(fanin);
           visited[fanin->GetGId()] = true;
         }
+      }
+    }
+  }
+  tie_gates_.clear();
+  for (auto &gptr: prim_netlist_) {
+    if (gptr) {
+      auto logic_type=gptr->GetGType();
+      if(logic_type==GType::G_TIE0 || logic_type==GType::G_TIE1 || logic_type==GType::G_TIEX || logic_type==GType::G_TIEZ){
+        tie_gates_.emplace_back(gptr);
       }
     }
   }
@@ -337,15 +348,40 @@ void PrimNetlist::AddBranchGates() {
   }
 }
 
-// 网表层次化算法
 void PrimNetlist::Levelize() {
+  if (report_levelize_) {
+    LOG_INFO("{:-^55}", "Start netlist levelize")
+  }
+  auto start = std::chrono::steady_clock::now();
   SetDPI();
   SetLevelPrimNetlist();
   SetDPO();
+  if (report_levelize_)
+  {
+    int max_width = 0;
+    for (int i = 0; i <= max_level_; i++) {
+      if (level_prim_netlist_[i].size() > max_width) {
+        max_width = level_prim_netlist_[i].size();
+      }
+    }
+    LOG_INFO("Max DPI Level: {}, Max DPI Width: {}", max_level_, max_width)
+    auto end = std::chrono::steady_clock::now();
+    auto duration = std::chrono::duration<double>(end - start);
+    LOG_INFO("RunTime  : {}", fmt::format("{:.5f} s", duration.count()))
+    LOG_INFO("[REPORT MEM USAGE] [NETLIST LEVELIZE] mem usage {}", MemUtil::GetMemUsage())
+    LOG_INFO("{:-^55}", "Levelize end")
+  }
 }
 ///@todo need detected feed back combine loop
 void PrimNetlist::SetDPI() {
-  // topo sort
+	if (levelize_r_opt.report_func_flow_ && report_levelize_ &&
+		levelize_r_opt.report_func_flow_cnt_ < levelize_r_opt.report_func_flow_max_cnt_) {
+		levelize_r_opt.report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] PrimNetlist::SetDPI")
+	}
+	auto start_time = std::chrono::steady_clock::now();
+
+	// topo sort
   std::queue<Gate*> gq;
   std::vector<int> fanin_count(num_gates_, 0);
   std::vector<uint8_t> visited(num_gates_, 0);
@@ -367,6 +403,11 @@ void PrimNetlist::SetDPI() {
   while (!gq.empty()) {
     Gate* gptr = gq.front();
     gq.pop();
+		if (levelize_r_opt.debug_mode_ && report_levelize_ &&
+		levelize_r_opt.report_debug_mode_cnt_ < levelize_r_opt.report_debug_mode_max_cnt_) {
+			levelize_r_opt.report_debug_mode_cnt_++;
+			LOG_DEBUG("[DEBUG MODE] [NETLIST LEVELIZE] gptr is null(means next level): {}", gptr == nullptr)
+		}
     if (gptr == nullptr) {
       if (!gq.empty()) {
         curr_level++;
@@ -374,6 +415,12 @@ void PrimNetlist::SetDPI() {
       }
       continue;
     }
+		if (levelize_r_opt.debug_mode_ && report_levelize_ &&
+		levelize_r_opt.report_debug_mode_cnt_ < levelize_r_opt.report_debug_mode_max_cnt_) {
+			levelize_r_opt.report_debug_mode_cnt_++;
+			LOG_DEBUG("[DEBUG MODE] [NETLIST LEVELIZE] gid: {}, gtype: {}, curr_level: {}", gptr->GetGId(),
+								GType2Name[gptr->GetGType()], curr_level)
+		}
     gptr->SetDPI(curr_level);
     for (auto out : gptr->FanoutGates()) {
       if (visited[out->GetGId()]) {
@@ -387,10 +434,32 @@ void PrimNetlist::SetDPI() {
     }
   }
   max_level_ = curr_level + 1;
+  for(auto dff:dff_gates_){
+    assert(dff->GetDPI()==0);
+  }
+  for(auto gptr:prim_netlist_){
+    if(gptr){
+      if(gptr->GetGType()==GType::G_DFF){
+        assert(gptr->GetDPI()==0);
+      }
+    }
+  }
+	auto end_time = std::chrono::steady_clock::now();
+	if (levelize_r_opt.report_detail_time_ && report_levelize_ &&
+		levelize_r_opt.report_detail_time_cnt_ < levelize_r_opt.report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [NETLIST LEVELIZE] PrimNetlist::SetDPI cost time: {:.5f}s", cost_time.count())
+	}
 }
 
 void PrimNetlist::SetDPO() {
-  // from po to pi
+	if (levelize_r_opt.report_func_flow_ && report_levelize_ &&
+		levelize_r_opt.report_func_flow_cnt_ < levelize_r_opt.report_func_flow_max_cnt_) {
+		levelize_r_opt.report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] PrimNetlist::SetDPO")
+	}
+	auto start_time = std::chrono::steady_clock::now();
+	// from po to pi
   Gate* gptr = nullptr;
   int depth = 0;
 
@@ -439,10 +508,23 @@ void PrimNetlist::SetDPO() {
       gptr->SetDPO(depth);
     }
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (levelize_r_opt.report_detail_time_ && report_levelize_ &&
+		levelize_r_opt.report_detail_time_cnt_ < levelize_r_opt.report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [NETLIST LEVELIZE] PrimNetlist::SetDPO cost time: {:.5f}s", cost_time.count())
+	}
 }
 
 void PrimNetlist::SetLevelPrimNetlist() {
-  // initialize _levels
+	if (levelize_r_opt.report_func_flow_ && report_levelize_ &&
+		levelize_r_opt.report_func_flow_cnt_ < levelize_r_opt.report_func_flow_max_cnt_) {
+		levelize_r_opt.report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] PrimNetlist::SetLevelPrimNetlist")
+	}
+	auto start_time = std::chrono::steady_clock::now();
+
+	// initialize _levels
   level_prim_netlist_.resize(max_level_ + 1);
   for (int i = 0; i < num_gates_; i++) {
     Gate* gptr = prim_netlist_[i];
@@ -450,6 +532,12 @@ void PrimNetlist::SetLevelPrimNetlist() {
       level_prim_netlist_[gptr->GetDPI()].push_back(gptr);
     }
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (levelize_r_opt.report_detail_time_ && report_levelize_ &&
+					levelize_r_opt.report_detail_time_cnt_ < levelize_r_opt.report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [NETLIST LEVELIZE] PrimNetlist::SetLevelPrimNetlist cost time: {:.5f}s", cost_time.count())
+	}
 }
 
 void PrimNetlist::AddPin2BranchGates() {
@@ -480,12 +568,16 @@ bool PrimNetlist::CheckPrimNetlistValidation() {
       LOG_ASSERT(gate, "ERROR: exist nullptr in po gate");
     }
   }
-  for(uint32_t gate_id=0;gate_id<prim_netlist_.size();++gate_id){
+  for(int gate_id=0;gate_id<prim_netlist_.size();++gate_id){
     auto& gate=prim_netlist_[gate_id];
         if (gate == nullptr) {
-      LOG_ERROR("ERROR: exist nullptr in primitive netlist gate idx {} ",gate_id);
+          auto new_gate = new Gate(GType::G_TIEX, "virtual_tiex_" + std::to_string(gate_id));
+          new_gate->SetGId(gate_id);
+          prim_netlist_[gate_id] = new_gate;
+          LOG_DEBUG("[DEBUG MODE] [BUILD NETLIST] debug: exist non instance node in primitive netlist,set it to tiex")
     }
   }
+
   return exist_warning;
 }
 
@@ -545,8 +637,22 @@ void PrimNetlist::ReportNetlist() {
   LOG_INFO("{:^20}:     {:<}", "PI Nums", num_pis_);
   LOG_INFO("{:^20}:     {:<}", "PO Nums", num_pos_);
   LOG_INFO("{:^20}:     {:<}", "Tie Nums", tie_gates_.size());
+  LOG_INFO("{:^20}:     {:<.3f}%", "Tie Percent", (double)tie_gates_.size()/num_gates_*100);
   LOG_INFO("{:^20}:     {:<}", "Latch Nums", dlat_gates_.size());
+  LOG_INFO("{:^20}:     {:<.3f}%", "Latch Percent", (double)dlat_gates_.size()/num_gates_*100);
   LOG_INFO("{:^20}:     {:<}", "All DFF Nums", dff_gates_.size());
+  LOG_INFO("{:^20}:     {:<.3f}%", "All DFF Percent", (double)dff_gates_.size()/num_gates_*100);
+  std::unordered_map<std::string, int> gate_type_nums;
+  for (auto &gptr: GetPrimNetlist()) {
+		gate_type_nums[GType2Name[gptr->GetGType()]]++;
+  }
+  for (const auto& iter: gate_type_nums) {
+  	if (iter.second <= 0) {
+  		continue;
+  	}
+		LOG_INFO("{:^20}:     {:<}", fmt::format("{} Nums", iter.first), iter.second);
+		LOG_INFO("{:^20}:     {:<.3f}%", fmt::format("{} Percent", iter.first), (double)iter.second/num_gates_*100);
+  }
   //  LOG_INFO("{:^20}:     {:<}", "Scan Chain nums", scan_chains_.size());
   //  LOG_INFO("{:^20}:     {:<}", "Non-Scan DFF nums", non_scan_dffs_.size());
   LOG_INFO("{:^20}:     {:<}", "Max DPI Level", max_level_);
@@ -726,6 +832,886 @@ void PrimNetlist::AnalyseNetlistType() {
   } else {
     SetNetlistType(NetlistType::UNKNOWN_CIRCUIT);
   }
+}
+
+std::vector<std::vector<int32_t>> PrimNetlist::AnalyseCombFeedbackLoop() {
+	if (clc_r_opt.report_func_flow_ && clc_r_opt.report_func_flow_cnt_ < clc_r_opt.report_func_flow_max_cnt_) {
+		clc_r_opt.report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] PrimNetlist::AnalyseCombFeedbackLoop")
+	}
+	auto start_time = std::chrono::steady_clock::now();
+
+	// todo rewrite this func with out rebuild netlist
+  int32_t super_source = num_gates_ + 1;
+  int32_t scc_node_nums = num_gates_ + 2;
+	if (clc_r_opt.report_func_flow_ && clc_r_opt.report_func_flow_cnt_ < clc_r_opt.report_func_flow_max_cnt_) {
+		clc_r_opt.report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] CycleAnalysis")
+	}
+  CycleAnalysis scc = CycleAnalysis(scc_node_nums);
+	auto end_time = std::chrono::steady_clock::now();
+	if (clc_r_opt.report_detail_time_ && clc_r_opt.report_detail_time_cnt_ < clc_r_opt.report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [COMB LOOP CHECK] CycleAnalysis cost time: {:.5f}s", cost_time.count())
+	}
+
+	start_time = std::chrono::steady_clock::now();
+  // bulid node
+  for (const auto &gptr: GetPrimNetlist()) {
+    if (gptr == nullptr) {
+      continue;
+    }
+		if (clc_r_opt.debug_mode_ && clc_r_opt.report_debug_mode_cnt_ < clc_r_opt.report_debug_mode_max_cnt_) {
+			clc_r_opt.report_debug_mode_cnt_++;
+			LOG_DEBUG("[DEBUG MODE] [COMB LOOP CHECK] PrimNetlist::AnalyseCombFeedbackLoop build node gate: {}, gid: {}, type: {}", gptr->GetInstName(),
+								gptr->GetGId(), GType2Name[gptr->GetGType()])
+		}
+    for (const auto &out: gptr->FanoutGates()) {
+      if (out->GetGType() == GType::G_DFF) {
+        //        if (out->FaninGates()[3] != gptr) {
+        //          scc.Connect(gptr->GetGId(), out->GetGId());
+        //        }
+        continue;
+      } else {
+        scc.Connect(gptr->GetGId(), out->GetGId());
+				if (clc_r_opt.debug_mode_ && clc_r_opt.report_debug_mode_cnt_ < clc_r_opt.report_debug_mode_max_cnt_) {
+					clc_r_opt.report_debug_mode_cnt_++;
+					LOG_DEBUG("[DEBUG MODE] [COMB LOOP CHECK] connect gate: {}, out: {}", gptr->GetInstName(), out->GetInstName())
+				}
+      }
+    }
+  }
+	end_time = std::chrono::steady_clock::now();
+	if (clc_r_opt.report_detail_time_ && clc_r_opt.report_detail_time_cnt_ < clc_r_opt.report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [COMB LOOP CHECK] Build node cost time: {:.5f}s", cost_time.count())
+	}
+
+  for (const auto &pi: GetPIGates()) {
+    scc.Connect(super_source, pi->GetGId());
+		if (clc_r_opt.debug_mode_ && clc_r_opt.report_debug_mode_cnt_ < clc_r_opt.report_debug_mode_max_cnt_) {
+			clc_r_opt.report_debug_mode_cnt_++;
+			LOG_DEBUG("[DEBUG MODE] [COMB LOOP CHECK] connect super_source: num_gates_ + 1, out: {}", pi->GetInstName())
+		}
+  }
+  for (const auto &tie: GetTieGates()) {
+    scc.Connect(super_source, tie->GetGId());
+		if (clc_r_opt.debug_mode_ && clc_r_opt.report_debug_mode_cnt_ < clc_r_opt.report_debug_mode_max_cnt_) {
+			clc_r_opt.report_debug_mode_cnt_++;
+			LOG_DEBUG("[DEBUG MODE] [COMB LOOP CHECK] connect super_source: num_gates_ + 1, out: {}", tie->GetInstName())
+		}
+  }
+
+	if (clc_r_opt.report_func_flow_ && clc_r_opt.report_func_flow_cnt_ < clc_r_opt.report_func_flow_max_cnt_) {
+		clc_r_opt.report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] TarjanNRE")
+	}
+	start_time = std::chrono::steady_clock::now();
+  scc.TarjanNRE(super_source);
+	end_time = std::chrono::steady_clock::now();
+	if (clc_r_opt.report_detail_time_ && clc_r_opt.report_detail_time_cnt_ < clc_r_opt.report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [COMB LOOP CHECK] TarjanNRE cost time: {:.5f}s", cost_time.count())
+	}
+  if (!scc.scc_ids_.empty()) {
+    LOG_ERROR("Find scc nums : {}", scc.scc_ids_.size())
+    for (auto &s: scc.scc_ids_) {
+      LOG_ERROR("New scc : ")
+      for (auto &gate: s) {
+        if (GetPrimNetlist()[gate]->GetGType() == GType::G_BRH) {
+          continue;
+        }
+        LOG_ERROR(GetPrimNetlist()[gate]->GetInstName())
+      }
+    }
+  }
+//      scc.FindAllSimpleCycle(this);
+//      auto cycles=scc.GetAllSimpleCycles();
+//        if (!cycles.empty()) {
+//            LOG_ERROR("Find comb feed back loop nums : {}", cycles.size())
+//            for (auto &cycle: cycles) {
+//                LOG_ERROR("New feed back loop : {}",cycle.size())
+//                for (auto &gate: cycle) {
+////                    if (GetPrimNetlist()[gate]->GetGType() == GType::G_BRH) {
+////                        continue;
+////                    }
+//                    LOG_ERROR("{} {}",GetPrimNetlist()[gate]->GetInstName(),gate)
+//                }
+//            }
+//        }
+
+  return std::move(scc.scc_ids_);
+}
+
+void PrimNetlist::MarkClkCone() {
+  in_clk_cone_.assign(num_gates_, false);
+  std::stack<Gate*> stk;
+  for (const auto &clk : clk_off_state_) {
+    stk.emplace(GetPrimNetlist()[clk.first]);
+    in_clk_cone_[clk.first] = true;
+  }
+  while (!stk.empty()) {
+    Gate* gate = stk.top();
+    stk.pop();
+    for (const auto &fanout_gptr : gate->FanoutGates()) {
+      auto &fanout = GetPrimNetlist()[fanout_gptr->GetGId()];
+      if (fanout->GetGType() == GType::G_DFF ||
+          fanout->GetGType() == GType::G_DLAT) {
+        continue;
+      }
+      if (!in_clk_cone_[fanout_gptr->GetGId()]) {
+        in_clk_cone_[fanout_gptr->GetGId()] = true;
+        stk.push(fanout_gptr);
+      }
+    }
+  }
+}
+
+void PrimNetlist::SetSeqElement() {
+  if (in_clk_cone_.empty()) {
+    MarkClkCone();
+  }
+  is_seq_element_.assign(num_gates_, false);
+  for (const auto &dlatch : GetDLATGates()) {
+    if (dlatch->FaninSize() != 4) {
+      continue;
+    }
+    if (in_clk_cone_[dlatch->FaninGates()[0]->GetGId()] ||
+        in_clk_cone_[dlatch->FaninGates()[1]->GetGId()] ||
+        in_clk_cone_[dlatch->FaninGates()[2]->GetGId()]) {
+      is_seq_element_[dlatch->GetGId()] = true;
+    }
+  }
+}
+
+void PrimNetlist::SimulateSCOAP() {
+	if (scoap_r_opt.report_func_flow_ && scoap_r_opt.report_func_flow_cnt_ < scoap_r_opt.report_func_flow_max_cnt_) {
+		scoap_r_opt.report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] PrimNetlist::SimulateSCOAP")
+	}
+	auto start_time = std::chrono::steady_clock::now();
+	if (is_seq_element_.empty()) {
+    SetSeqElement();
+  }
+  scoap_.assign(GetPrimNetlist().size(),
+                std::vector<int>(3, INT_MAX));
+
+  for (auto pi_gptr : GetPIGates()) {
+    scoap_[pi_gptr->GetGId()][0] = 1;
+    scoap_[pi_gptr->GetGId()][1] = 1;
+  }
+  for (const auto& chain : scan_chains_) {
+    for (auto sc_gptr : chain->ScanChainDFFs()) {
+      scoap_[sc_gptr->GetGId()][0] = 1;
+      scoap_[sc_gptr->GetGId()][1] = 1;
+    }
+  }
+  // ATPG Constraint
+  for (auto tm_iter : tm2values_) {
+    assert(GetPrimNetlist()[tm_iter.first]->GetGType() == GType::G_PI);
+    auto tm_value = tm_iter.second;
+    if (tm_value == LogicValue::LOGIC_0) {
+      scoap_[tm_iter.first][0] = 0;
+      scoap_[tm_iter.first][1] = 100000;
+    } else if (tm_value == LogicValue::LOGIC_1) {
+      scoap_[tm_iter.first][0] = 100000;
+      scoap_[tm_iter.first][1] = 0;
+    }
+  }
+  /// @note donot need consider constraint value in circuit. scoap imply
+  for (auto ct_tier : ct2values_) {
+    assert(GetPrimNetlist()[ct_tier.first]->GetGType() == GType::G_PI);
+    auto ct_value = ct_tier.second;
+    if (ct_value == ConstraintValue::CT_0) {
+      scoap_[ct_tier.first][0] = 0;
+      scoap_[ct_tier.first][1] = 100000;
+    } else if (ct_value == ConstraintValue::CT_1) {
+      scoap_[ct_tier.first][0] = 100000;
+      scoap_[ct_tier.first][1] = 0;
+    } else if (ct_value == ConstraintValue::CT_X) {
+      scoap_[ct_tier.first][0] = 100000;
+      scoap_[ct_tier.first][1] = 100000;
+    }
+  }
+
+  auto get_next_scoap = [](int num) -> int {
+    if (num != INT_MAX) {
+      return num + 1;
+    }
+    return INT_MAX;
+  };
+
+  for (const auto &level: level_prim_netlist_) {
+    for (const auto &gate: level) {
+			if (scoap_r_opt.debug_mode_ && scoap_r_opt.report_debug_mode_cnt_ < scoap_r_opt.report_debug_mode_max_cnt_) {
+				scoap_r_opt.report_debug_mode_cnt_++;
+				for (int fanin_idx = 0; fanin_idx < gate->FaninSize(); fanin_idx++) {
+					LOG_DEBUG("[DEBUG MODE] [SCOAP] fanin idx: {}, gid: {}, gtype: {}, scoap[0]: {}, scoap[1]: {}",
+										gate->FaninGates()[fanin_idx]->GetInstName(), gate->FaninGates()[fanin_idx]->GetGId(),
+										GType2Name[gate->FaninGates()[fanin_idx]->GetGType()],
+										scoap_[gate->FaninGates()[fanin_idx]->GetGId()][0],
+										scoap_[gate->FaninGates()[fanin_idx]->GetGId()][1])
+				}
+			}
+      switch (gate->GetGType()) {
+        case GType::G_PI:
+          break;
+        case GType::G_PO:
+        case GType::G_BUF:
+        case GType::G_NOT:
+        case GType::G_BRH:
+        case GType::G_ABUF: {
+          auto fanin_c0 = scoap_[gate->FaninGates()[0]->GetGId()][0];
+          auto fanin_c1 = scoap_[gate->FaninGates()[0]->GetGId()][1];
+
+          if (gate->GetGType() == GType::G_NOT) {
+            std::swap(fanin_c0, fanin_c1);
+          }
+          scoap_[gate->GetGId()][0] = get_next_scoap(fanin_c0);
+          scoap_[gate->GetGId()][1] = get_next_scoap(fanin_c1);
+        } break;
+        case GType::G_AND:
+        case GType::G_NAND: {
+          auto c0 = scoap_[gate->FaninGates()[0]->GetGId()][0];
+          auto c1 = scoap_[gate->FaninGates()[0]->GetGId()][1];
+
+          for (int i = 1; i < gate->FaninSize(); i++) {
+            auto fanin_c0 = scoap_[gate->FaninGates()[i]->GetGId()][0];
+            auto fanin_c1 = scoap_[gate->FaninGates()[i]->GetGId()][1];
+
+            if (fanin_c0 < c0) {
+              c0 = fanin_c0;
+            }
+            c1 += fanin_c1;
+          }
+
+          if (gate->GetGType() == GType::G_NAND) {
+            std::swap(c0, c1);
+          }
+          scoap_[gate->GetGId()][0] = get_next_scoap(c0);
+          scoap_[gate->GetGId()][1] = get_next_scoap(c1);
+        } break;
+        case GType::G_OR:
+        case GType::G_NOR: {
+          auto c0 = scoap_[gate->FaninGates()[0]->GetGId()][0];
+          auto c1 = scoap_[gate->FaninGates()[0]->GetGId()][1];
+
+          for (int i = 1; i < gate->FaninSize(); i++) {
+            auto fanin_c0 = scoap_[gate->FaninGates()[i]->GetGId()][0];
+            auto fanin_c1 = scoap_[gate->FaninGates()[i]->GetGId()][1];
+
+            c0 += fanin_c0;
+            if (fanin_c1 < c1) {
+              c1 = fanin_c1;
+            }
+          }
+
+          if (gate->GetGType() == GType::G_NOR) {
+            std::swap(c0, c1);
+          }
+          scoap_[gate->GetGId()][0] = get_next_scoap(c0);
+          scoap_[gate->GetGId()][1] = get_next_scoap(c1);
+        } break;
+        case GType::G_XOR:
+        case GType::G_XNOR: {
+          int c0 = INT_MAX;
+          int c1 = INT_MAX;
+
+          for (int comb = 0; comb < std::pow(2, gate->FaninSize()); comb++) {
+            int mark = 1, c = 0;
+            bool parity = false;
+            for (int i = 0; i < gate->FaninSize(); i++) {
+              auto fanin_c0 = scoap_[gate->FaninGates()[i]->GetGId()][0];
+              auto fanin_c1 = scoap_[gate->FaninGates()[i]->GetGId()][1];
+
+              if (comb & mark) {
+                c += fanin_c1;
+                parity = !parity;
+              } else {
+                c += fanin_c0;
+              }
+              mark <<= 1;
+            }
+
+            if (parity) {
+              c1 = std::min(c1, c);
+            } else {
+              c0 = std::min(c0, c);
+            }
+          }
+
+          if (gate->GetGType() == GType::G_XNOR) {
+            std::swap(c0, c1);
+          }
+          scoap_[gate->GetGId()][0] = get_next_scoap(c0);
+          scoap_[gate->GetGId()][1] = get_next_scoap(c1);
+        } break;
+        case GType::G_MUX: {
+          int se_c0 = scoap_[gate->FaninGates()[0]->GetGId()][0];
+          int se_c1 = scoap_[gate->FaninGates()[0]->GetGId()][1];
+          int in0_c0 = scoap_[gate->FaninGates()[1]->GetGId()][0];
+          int in0_c1 = scoap_[gate->FaninGates()[1]->GetGId()][1];
+          int in1_c0 = scoap_[gate->FaninGates()[2]->GetGId()][0];
+          int in1_c1 = scoap_[gate->FaninGates()[2]->GetGId()][1];
+          auto c0 = std::min(in1_c0, se_c0) + std::min(in0_c0, se_c1);
+          auto c1 = std::min(in0_c1 + se_c0, in1_c1 + se_c1);
+          scoap_[gate->GetGId()][0] = get_next_scoap(c0);
+          scoap_[gate->GetGId()][1] = get_next_scoap(c1);
+        }
+        case GType::G_DFF: {
+          if (std::find(non_scan_dffs_.begin(), non_scan_dffs_.end(), gate) != non_scan_dffs_.end()) {
+            scoap_[gate->GetGId()][0] = 100000;
+            scoap_[gate->GetGId()][1] = 100000;
+          }
+        } break;
+        case GType::G_DLAT: {
+          if (!is_seq_element_[gate->GetGId()]) {
+            int set_c0 = scoap_[gate->FaninGates()[0]->GetGId()][0];
+            int set_c1 = scoap_[gate->FaninGates()[0]->GetGId()][1];
+            int rst_c0 = scoap_[gate->FaninGates()[1]->GetGId()][0];
+            int rst_c1 = scoap_[gate->FaninGates()[1]->GetGId()][1];
+            int en_c0 = scoap_[gate->FaninGates()[2]->GetGId()][0];
+            int en_c1 = scoap_[gate->FaninGates()[2]->GetGId()][1];
+            int data_c0 = scoap_[gate->FaninGates()[3]->GetGId()][0];
+            int data_c1 = scoap_[gate->FaninGates()[3]->GetGId()][1];
+
+            auto c0 = std::min(en_c1 + data_c0 + rst_c0 + set_c0,
+                               rst_c1 + set_c0 + en_c0);
+            auto c1 = std::min(en_c1 + data_c1 + rst_c0 + set_c0,
+                               rst_c0 + set_c1 + en_c0);
+            scoap_[gate->GetGId()][0] = get_next_scoap(c0);
+            scoap_[gate->GetGId()][1] = get_next_scoap(c1);
+          } else {
+            scoap_[gate->GetGId()][0] = 100000;
+            scoap_[gate->GetGId()][1] = 100000;
+          }
+        } break;
+        case GType::G_TIEX: {
+          scoap_[gate->GetGId()][0] = 100000;
+          scoap_[gate->GetGId()][1] = 100000;
+        } break;
+        case GType::G_TIE0: {
+          scoap_[gate->GetGId()][0] = 0;
+          scoap_[gate->GetGId()][1] = 100000;
+        } break;
+        case GType::G_TIE1: {
+          scoap_[gate->GetGId()][0] = 100000;
+          scoap_[gate->GetGId()][1] = 0;
+        } break;
+        default:
+          LOG_ASSERT(false, "Unidentified primitive.")
+      }
+			if (scoap_r_opt.debug_mode_ && scoap_r_opt.report_debug_mode_cnt_ < scoap_r_opt.report_debug_mode_max_cnt_) {
+				scoap_r_opt.report_debug_mode_cnt_++;
+				LOG_DEBUG("[DEBUG MODE] [SCOAP] SimulateSCOAP gate: {}, gid: {}, type: {}, scoap[0]: {}, scoap[1]: {}",
+									gate->GetInstName(), gate->GetGId(), GType2Name[gate->GetGType()],
+									scoap_[gate->GetGId()][0], scoap_[gate->GetGId()][1])
+			}
+    }
+  }
+
+	auto end_time = std::chrono::steady_clock::now();
+	if (scoap_r_opt.report_detail_time_ && scoap_r_opt.report_detail_time_cnt_ < scoap_r_opt.report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [SCOAP] Finish calculating PrimNetlist::SimulateSCOAP control point cost time: {:.5f}s", cost_time.count())
+	}
+	start_time = std::chrono::steady_clock::now();
+
+  for (auto po_gptr : GetPOGates()) {
+    scoap_[po_gptr->GetGId()][2] = 1;
+  }
+  for (const auto& chain : scan_chains_) {
+    for (auto dff_gptr : chain->ScanChainDFFs()) {
+      for (auto fanin_gptr : GetPrimNetlist()[dff_gptr->GetGId()]->FaninGates()) {
+        scoap_[fanin_gptr->GetGId()][2] = 1;
+      }
+    }
+  }
+
+  for (int level = level_prim_netlist_.size() - 1; level >= 0;
+       level--) {
+    for (const auto& gate : level_prim_netlist_[level]) {
+			if (scoap_r_opt.debug_mode_ && scoap_r_opt.report_debug_mode_cnt_ < scoap_r_opt.report_debug_mode_max_cnt_) {
+				scoap_r_opt.report_debug_mode_cnt_++;
+				LOG_DEBUG("[DEBUG MODE] [SCOAP] SimulateSCOAP gate: {}, gid: {}, type: {}, scoap[2]: {}",
+									gate->GetInstName(), gate->GetGId(), GType2Name[gate->GetGType()],
+									scoap_[gate->GetGId()][2])
+			}
+      switch (gate->GetGType()) {
+        case GType::G_PI:
+        case GType::G_TIEX:
+        case GType::G_TIE0:
+        case GType::G_TIE1:
+          break;
+        case GType::G_PO:
+        case GType::G_BUF:
+        case GType::G_NOT:
+        case GType::G_BRH:
+        case GType::G_ABUF: {
+          scoap_[gate->FaninGates()[0]->GetGId()][2] = std::min(
+                  get_next_scoap(scoap_[gate->GetGId()][2]), scoap_[gate->FaninGates()[0]->GetGId()][2]);
+        } break;
+        case GType::G_AND:
+        case GType::G_NAND: {
+          int sum_ctrl = 0;
+          for (int i = 0; i < gate->FaninSize(); i++) {
+            auto fanin_id = gate->FaninGates()[i]->GetGId();
+            sum_ctrl += scoap_[fanin_id][1];
+          }
+
+          for (int i = 0; i < gate->FaninSize(); i++) {
+            auto fanin_id = gate->FaninGates()[i]->GetGId();
+            auto fanin_c1 = scoap_[fanin_id][1];
+            scoap_[fanin_id][2] =
+                    std::min(get_next_scoap(scoap_[gate->GetGId()][2] + sum_ctrl - fanin_c1),
+                             scoap_[fanin_id][2]);
+          }
+        } break;
+        case GType::G_OR:
+        case GType::G_NOR: {
+          int sum_ctrl = 0;
+          for (int i = 0; i < gate->FaninSize(); i++) {
+            auto fanin_id = gate->FaninGates()[i]->GetGId();
+            auto fanin_c0 = scoap_[fanin_id][0];
+            sum_ctrl += fanin_c0;
+          }
+
+          for (int i = 0; i < gate->FaninSize(); i++) {
+            auto fanin_id = gate->FaninGates()[i]->GetGId();
+            auto fanin_c0 = scoap_[fanin_id][0];
+            scoap_[fanin_id][2] =
+                    std::min(get_next_scoap(scoap_[gate->GetGId()][2] + sum_ctrl - fanin_c0),
+                             scoap_[fanin_id][2]);
+          }
+        } break;
+        case GType::G_XOR:
+        case GType::G_XNOR: {
+          std::vector<int> min_ctrl(gate->FaninSize(), INT_MAX);
+          int sum_ctrl = 0;
+          for (int i = 0; i < gate->FaninSize(); i++) {
+            auto fanin_id = gate->FaninGates()[i]->GetGId();
+            auto fanin_c0 = scoap_[fanin_id][0];
+            auto fanin_c1 = scoap_[fanin_id][1];
+            min_ctrl[i] = std::min(fanin_c0, fanin_c1);
+            sum_ctrl += min_ctrl[i];
+          }
+
+          for (int i = 0; i < gate->FaninSize(); i++) {
+            auto fanin_id = gate->FaninGates()[i]->GetGId();
+            auto fanin_c0 = scoap_[fanin_id][0];
+            auto fanin_c1 = scoap_[fanin_id][1];
+            scoap_[fanin_id][2] =
+                    std::min(get_next_scoap(scoap_[gate->GetGId()][2] + sum_ctrl - min_ctrl[i]),
+                             scoap_[fanin_id][2]);
+          }
+        } break;
+        case GType::G_MUX: {
+          int se_c0 = scoap_[gate->FaninGates()[0]->GetGId()][0];
+          int se_c1 = scoap_[gate->FaninGates()[0]->GetGId()][1];
+          int in0_c0 = scoap_[gate->FaninGates()[1]->GetGId()][0];
+          int in0_c1 = scoap_[gate->FaninGates()[1]->GetGId()][1];
+          int in1_c0 = scoap_[gate->FaninGates()[2]->GetGId()][0];
+          int in1_c1 = scoap_[gate->FaninGates()[2]->GetGId()][1];
+
+          int ob = scoap_[gate->GetGId()][2];
+          int se_ob = std::min(ob + std::min(in1_c0, se_c0) + in0_c1,
+                               ob + std::min(in0_c0, se_c1) + in1_c1);
+          int in0_ob = ob + std::min(in1_c0, se_c0) + se_c0;
+          int in1_ob = ob + std::min(in0_c0, se_c1) + se_c1;
+          scoap_[gate->FaninGates()[0]->GetGId()][2] =
+                  std::min(get_next_scoap(se_ob), scoap_[gate->FaninGates()[0]->GetGId()][2]);
+          scoap_[gate->FaninGates()[1]->GetGId()][2] =
+                  std::min(get_next_scoap(in0_ob), scoap_[gate->FaninGates()[1]->GetGId()][2]);
+          scoap_[gate->FaninGates()[2]->GetGId()][2] =
+                  std::min(get_next_scoap(in1_ob), scoap_[gate->FaninGates()[2]->GetGId()][2]);
+        } break;
+        case GType::G_DFF:
+          if (std::find(non_scan_dffs_.begin(), non_scan_dffs_.end(), gate) != non_scan_dffs_.end()) {
+            int en_c0 = scoap_[gate->FaninGates()[2]->GetGId()][0];
+            int en_c1 = scoap_[gate->FaninGates()[2]->GetGId()][1];
+
+            int ob = scoap_[gate->GetGId()][2];
+            int data_ob = ob + en_c1 + en_c0;
+            scoap_[gate->FaninGates()[3]->GetGId()][2] =
+                    std::min(get_next_scoap(data_ob), scoap_[gate->FaninGates()[3]->GetGId()][2]);
+          }
+          break;
+        case GType::G_DLAT: {
+          if (!is_seq_element_[gate->GetGId()]) {
+            int set_c0 = scoap_[gate->FaninGates()[0]->GetGId()][0];
+            int set_c1 = scoap_[gate->FaninGates()[0]->GetGId()][1];
+            int rst_c0 = scoap_[gate->FaninGates()[1]->GetGId()][0];
+            int rst_c1 = scoap_[gate->FaninGates()[1]->GetGId()][1];
+            int en_c0 = scoap_[gate->FaninGates()[2]->GetGId()][0];
+            int en_c1 = scoap_[gate->FaninGates()[2]->GetGId()][1];
+            int data_c0 = scoap_[gate->FaninGates()[3]->GetGId()][0];
+            int data_c1 = scoap_[gate->FaninGates()[3]->GetGId()][1];
+
+            int ob = scoap_[gate->GetGId()][2];
+            int set_ob = ob + en_c0 + rst_c0;
+            int rst_ob = ob + en_c0 + set_c0;
+            int en_ob = 100000;
+            int data_ob = ob + en_c1;
+            scoap_[gate->FaninGates()[0]->GetGId()][2] =
+                    std::min(get_next_scoap(set_ob), scoap_[gate->FaninGates()[0]->GetGId()][2]);
+            scoap_[gate->FaninGates()[1]->GetGId()][2] =
+                    std::min(get_next_scoap(rst_ob), scoap_[gate->FaninGates()[1]->GetGId()][2]);
+            scoap_[gate->FaninGates()[2]->GetGId()][2] =
+                    std::min(get_next_scoap(en_ob), scoap_[gate->FaninGates()[2]->GetGId()][2]);
+            scoap_[gate->FaninGates()[3]->GetGId()][2] =
+                    std::min(get_next_scoap(data_ob), scoap_[gate->FaninGates()[3]->GetGId()][2]);
+          }
+        } break;
+        default:
+          LOG_ASSERT(false, "Unidentified primitive.")
+      }
+			if (scoap_r_opt.debug_mode_ && scoap_r_opt.report_debug_mode_cnt_ < scoap_r_opt.report_debug_mode_max_cnt_) {
+				scoap_r_opt.report_debug_mode_cnt_++;
+				for (int fanin_idx = 0; fanin_idx < gate->FaninSize(); fanin_idx++) {
+					LOG_DEBUG("[DEBUG MODE] [SCOAP] fanin idx: {}, gid: {}, gtype: {}, scoap[2]: {}",
+										gate->FaninGates()[fanin_idx]->GetInstName(), gate->FaninGates()[fanin_idx]->GetGId(),
+										GType2Name[gate->FaninGates()[fanin_idx]->GetGType()],
+										scoap_[gate->FaninGates()[fanin_idx]->GetGId()][2])
+				}
+			}
+    }
+  }
+	end_time = std::chrono::steady_clock::now();
+	if (scoap_r_opt.report_detail_time_ && scoap_r_opt.report_detail_time_cnt_ < scoap_r_opt.report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [SCOAP] Finish calculating PrimNetlist::SimulateSCOAP observe point cost time: {:.5f}s", cost_time.count())
+	}
+}
+
+void PrimNetlist::SimulateCOP() {
+		if (scoap_r_opt.report_func_flow_ && scoap_r_opt.report_func_flow_cnt_ < scoap_r_opt.report_func_flow_max_cnt_) {
+			scoap_r_opt.report_func_flow_cnt_++;
+			LOG_INFO("[REPORT FUNCTION FLOW] PrimNetlist::SimulateCOP")
+		}
+		auto start_time = std::chrono::steady_clock::now();
+
+		if (is_seq_element_.empty()) {
+        SetSeqElement();
+      }
+      cop_.assign(GetPrimNetlist().size(),
+                    std::vector<double>(2, 0.5));
+
+      for (auto pi_gptr : GetPIGates()) {
+        cop_[pi_gptr->GetGId()][0] = 0.5;
+      }
+      for (const auto& chain : scan_chains_) {
+        for (auto sc_gptr : chain->ScanChainDFFs()) {
+          cop_[sc_gptr->GetGId()][0] = 0.5;
+        }
+      }
+      for (auto dff_gptr: dff_gates_) {
+        cop_[dff_gptr->GetGId()][0] = 0.5;
+      }
+      // ATPG Constraint
+      for (auto tm_iter : tm2values_) {
+        assert(GetPrimNetlist()[tm_iter.first]->GetGType() == GType::G_PI);
+        auto tm_value = tm_iter.second;
+        if (tm_value == LogicValue::LOGIC_0) {
+          cop_[tm_iter.first][0] = 0;
+        } else if (tm_value == LogicValue::LOGIC_1) {
+          cop_[tm_iter.first][0] = 1;
+        }
+      }
+      /// @note donot need consider constraint value in circuit. scoap imply
+      for (auto ct_tier : ct2values_) {
+        assert(GetPrimNetlist()[ct_tier.first]->GetGType() == GType::G_PI);
+        auto ct_value = ct_tier.second;
+        if (ct_value == ConstraintValue::CT_0) {
+          cop_[ct_tier.first][0] = 0;
+        } else if (ct_value == ConstraintValue::CT_1) {
+          cop_[ct_tier.first][0] = 1;
+        } else if (ct_value == ConstraintValue::CT_X) {
+          cop_[ct_tier.first][0] = 0;
+        }
+      }
+
+      for (const auto &level: level_prim_netlist_) {
+        for (const auto &gate: level) {
+					if (scoap_r_opt.debug_mode_ && scoap_r_opt.report_debug_mode_cnt_ < scoap_r_opt.report_debug_mode_max_cnt_) {
+						scoap_r_opt.report_debug_mode_cnt_++;
+						for (int fanin_idx = 0; fanin_idx < gate->FaninSize(); fanin_idx++) {
+							LOG_DEBUG("[DEBUG MODE] [COP] fanin idx: {}, gid: {}, gtype: {}, cop[0]: {}",
+												gate->FaninGates()[fanin_idx]->GetInstName(), gate->FaninGates()[fanin_idx]->GetGId(),
+												GType2Name[gate->FaninGates()[fanin_idx]->GetGType()],
+												cop_[gate->FaninGates()[fanin_idx]->GetGId()][0])
+						}
+					}
+          switch (gate->GetGType()) {
+            case GType::G_PI:
+              break;
+            case GType::G_PO:
+            case GType::G_BUF:
+            case GType::G_NOT:
+            case GType::G_BRH:
+            case GType::G_ABUF: {
+              if (gate->GetGType() == GType::G_NOT) {
+                cop_[gate->GetGId()][0] = 1 - cop_[gate->FaninGates()[0]->GetGId()][0];
+              } else {
+                cop_[gate->GetGId()][0] = cop_[gate->FaninGates()[0]->GetGId()][0];
+              }
+            } break;
+            case GType::G_AND:
+            case GType::G_NAND: {
+              cop_[gate->GetGId()][0] = 1;
+              for (int i = 0; i < gate->FaninSize(); i++) {
+                cop_[gate->GetGId()][0] = cop_[gate->GetGId()][0] * cop_[gate->FaninGates()[i]->GetGId()][0];
+              }
+
+              if (gate->GetGType() == GType::G_NAND) {
+                cop_[gate->GetGId()][0] = 1 - cop_[gate->GetGId()][0];
+              }
+            } break;
+            case GType::G_OR:
+            case GType::G_NOR: {
+              cop_[gate->GetGId()][0] = 1;
+              for (int i = 0; i < gate->FaninSize(); i++) {
+                cop_[gate->GetGId()][0] = cop_[gate->GetGId()][0] * (1 - cop_[gate->FaninGates()[i]->GetGId()][0]);
+              }
+              cop_[gate->GetGId()][0] = 1 - cop_[gate->GetGId()][0];
+              if (gate->GetGType() == GType::G_NOR) {
+                cop_[gate->GetGId()][0] = 1 - cop_[gate->GetGId()][0];
+              }
+            } break;
+            case GType::G_XOR:
+            case GType::G_XNOR: {
+              cop_[gate->GetGId()][0] = 0;
+              for (int i = 0; i < gate->FaninSize(); i++) {
+                cop_[gate->GetGId()][0] = cop_[gate->GetGId()][0] * (1 - cop_[gate->FaninGates()[i]->GetGId()][0])
+                        + (1 - cop_[gate->GetGId()][0]) * cop_[gate->FaninGates()[i]->GetGId()][0];
+              }
+
+              if (gate->GetGType() == GType::G_XNOR) {
+                cop_[gate->GetGId()][0] = 1 - cop_[gate->GetGId()][0];
+              }
+            } break;
+            case GType::G_MUX: {
+              auto se_c0 = 1 - cop_[gate->FaninGates()[0]->GetGId()][0];
+              auto se_c1 = cop_[gate->FaninGates()[0]->GetGId()][0];
+              auto in0_c0 = 1 - cop_[gate->FaninGates()[1]->GetGId()][0];
+              auto in0_c1 = cop_[gate->FaninGates()[1]->GetGId()][0];
+              auto in1_c0 = 1 - cop_[gate->FaninGates()[2]->GetGId()][0];
+              auto in1_c1 = cop_[gate->FaninGates()[2]->GetGId()][0];
+              cop_[gate->GetGId()][0] = se_c0 * in0_c1 + se_c1 * in1_c1;
+            }
+            case GType::G_DFF: {
+              if (std::find(non_scan_dffs_.begin(), non_scan_dffs_.end(), gate) != non_scan_dffs_.end()) {
+                cop_[gate->GetGId()][0] = -1;
+              }
+            } break;
+            case GType::G_DLAT: {
+              if (!is_seq_element_[gate->GetGId()]) {
+                auto set_c0 = 1 - cop_[gate->FaninGates()[0]->GetGId()][0];
+                auto set_c1 = cop_[gate->FaninGates()[0]->GetGId()][0];
+                auto rst_c0 = 1 - cop_[gate->FaninGates()[1]->GetGId()][0];
+                auto rst_c1 = cop_[gate->FaninGates()[1]->GetGId()][0];
+                auto en_c0 = 1 - cop_[gate->FaninGates()[2]->GetGId()][0];
+                auto en_c1 = cop_[gate->FaninGates()[2]->GetGId()][0];
+                auto data_c0 = 1 - cop_[gate->FaninGates()[3]->GetGId()][0];
+                auto data_c1 = cop_[gate->FaninGates()[3]->GetGId()][0];
+
+                cop_[gate->GetGId()][0] = en_c1 * data_c1 * rst_c0 * set_c0 + set_c1 * rst_c0 * en_c0;
+              } else {
+                cop_[gate->GetGId()][0] = -1;
+              }
+            } break;
+            case GType::G_TIEX: {
+              cop_[gate->GetGId()][0] = 0;
+            } break;
+            case GType::G_TIE0: {
+              cop_[gate->GetGId()][0] = 0;
+            } break;
+            case GType::G_TIE1: {
+              cop_[gate->GetGId()][0] = 1;
+            } break;
+            default:
+              LOG_ASSERT(false, "Unidentified primitive.")
+          }
+          if (cop_[gate->GetGId()][0] > 1) {
+            LOG_INFO("{} {}", gate->GetInstName(), cop_[gate->GetGId()][0])
+          }
+					if (scoap_r_opt.debug_mode_ && scoap_r_opt.report_debug_mode_cnt_ < scoap_r_opt.report_debug_mode_max_cnt_) {
+						scoap_r_opt.report_debug_mode_cnt_++;
+						LOG_DEBUG("[DEBUG MODE] [COP] SimulateCOP gate: {}, gid: {}, type: {}, cop[0]: {}",
+											gate->GetInstName(), gate->GetGId(), GType2Name[gate->GetGType()],
+											cop_[gate->GetGId()][0])
+					}
+        }
+      }
+			auto end_time = std::chrono::steady_clock::now();
+			if (scoap_r_opt.report_detail_time_ && scoap_r_opt.report_detail_time_cnt_ < scoap_r_opt.report_detail_time_max_cnt_) {
+				auto cost_time = std::chrono::duration<double>(end_time - start_time);
+				LOG_INFO("[REPORT DETAIL RUNTIME] [COP] Finish calculating PrimNetlist::SimulateCOP control point cost time: {:.5f}s", cost_time.count())
+			}
+			start_time = std::chrono::steady_clock::now();
+
+			for (auto po_gptr : GetPOGates()) {
+        cop_[po_gptr->GetGId()][1] = 0.5;
+      }
+      for (const auto& chain : scan_chains_) {
+        for (auto dff_gptr : chain->ScanChainDFFs()) {
+          for (auto fanin_gptr : GetPrimNetlist()[dff_gptr->GetGId()]->FaninGates()) {
+            cop_[fanin_gptr->GetGId()][1] = 0.5;
+          }
+        }
+      }
+
+      for (int level = level_prim_netlist_.size() - 1; level >= 0;
+           level--) {
+        for (const auto& gate : level_prim_netlist_[level]) {
+					if (scoap_r_opt.debug_mode_ && scoap_r_opt.report_debug_mode_cnt_ < scoap_r_opt.report_debug_mode_max_cnt_) {
+						scoap_r_opt.report_debug_mode_cnt_++;
+						LOG_DEBUG("[DEBUG MODE] [COP] SimulateCOP gate: {}, gid: {}, type: {}, cop[1]: {}",
+											gate->GetInstName(), gate->GetGId(), GType2Name[gate->GetGType()],
+											cop_[gate->GetGId()][1])
+					}
+          switch (gate->GetGType()) {
+            case GType::G_PI:
+            case GType::G_TIEX:
+            case GType::G_TIE0:
+            case GType::G_TIE1:
+              break;
+            case GType::G_PO:
+            case GType::G_BUF:
+            case GType::G_NOT:
+            case GType::G_BRH:
+            case GType::G_ABUF: {
+              cop_[gate->FaninGates()[0]->GetGId()][1] = cop_[gate->GetGId()][1];
+            } break;
+            case GType::G_AND:
+            case GType::G_NAND: {
+              for (int i = 0; i < gate->FaninSize(); i++) {
+                auto fanin_id = gate->FaninGates()[i]->GetGId();
+                double other_sum = cop_[gate->GetGId()][1];
+                for (int j = 0; j < gate->FaninSize(); j++) {
+                  if (j == i) {
+                    continue;
+                  }
+                  other_sum = other_sum * cop_[gate->FaninGates()[j]->GetGId()][0];
+                }
+                cop_[fanin_id][1] = other_sum;
+              }
+            } break;
+            case GType::G_OR:
+            case GType::G_NOR: {
+              for (int i = 0; i < gate->FaninSize(); i++) {
+                auto fanin_id = gate->FaninGates()[i]->GetGId();
+                double other_sum = cop_[gate->GetGId()][1];
+                for (int j = 0; j < gate->FaninSize(); j++) {
+                  if (j == i) {
+                    continue;
+                  }
+                  other_sum = other_sum * (1 - cop_[gate->FaninGates()[j]->GetGId()][0]);
+                }
+                cop_[fanin_id][1] = other_sum;
+              }
+            } break;
+            case GType::G_XOR:
+            case GType::G_XNOR: {
+              for (int i = 0; i < gate->FaninSize(); i++) {
+                auto fanin_id = gate->FaninGates()[i]->GetGId();
+                double other_sum = 0;
+                for (int j = 0; j < gate->FaninSize(); j++) {
+                  if (j == i) {
+                    continue;
+                  }
+                  other_sum = other_sum * (1 - cop_[gate->FaninGates()[j]->GetGId()][0])
+                          + (1 - other_sum) * cop_[gate->FaninGates()[j]->GetGId()][0];
+                }
+                cop_[fanin_id][1] = std::min(other_sum, 1 - other_sum) * cop_[gate->GetGId()][1];
+              }
+            } break;
+            case GType::G_MUX: {
+              auto se_c0 = 1 - cop_[gate->FaninGates()[0]->GetGId()][0];
+              auto se_c1 = cop_[gate->FaninGates()[0]->GetGId()][0];
+              auto in0_c0 = 1 - cop_[gate->FaninGates()[1]->GetGId()][0];
+              auto in0_c1 = cop_[gate->FaninGates()[1]->GetGId()][0];
+              auto in1_c0 = 1 - cop_[gate->FaninGates()[2]->GetGId()][0];
+              auto in1_c1 = cop_[gate->FaninGates()[2]->GetGId()][0];
+
+              auto ob = cop_[gate->GetGId()][1];
+              cop_[gate->FaninGates()[0]->GetGId()][1] = ob * std::min(in0_c0 + in1_c0, in0_c1 + in1_c1);
+              cop_[gate->FaninGates()[1]->GetGId()][1] = ob * se_c0;
+              cop_[gate->FaninGates()[2]->GetGId()][1] = ob * se_c1;
+            } break;
+            case GType::G_DFF:
+              if (std::find(non_scan_dffs_.begin(), non_scan_dffs_.end(), gate) != non_scan_dffs_.end()) {
+                auto en_c0 = 1 - cop_[gate->FaninGates()[2]->GetGId()][0];
+                auto en_c1 = cop_[gate->FaninGates()[2]->GetGId()][0];
+
+                auto ob = cop_[gate->GetGId()][1];
+                cop_[gate->FaninGates()[3]->GetGId()][1] = ob * en_c1;
+                cop_[gate->FaninGates()[2]->GetGId()][1] = ob * std::min(cop_[gate->FaninGates()[3]->GetGId()][0],
+                                                                         1 - cop_[gate->FaninGates()[3]->GetGId()][0]);
+              }
+              break;
+            case GType::G_DLAT: {
+              if (!is_seq_element_[gate->GetGId()]) {
+                auto en_c0 = 1 - cop_[gate->FaninGates()[2]->GetGId()][0];
+                auto en_c1 = cop_[gate->FaninGates()[2]->GetGId()][0];
+
+                auto ob = cop_[gate->GetGId()][1];
+                cop_[gate->FaninGates()[3]->GetGId()][1] = ob * en_c1;
+                cop_[gate->FaninGates()[2]->GetGId()][1] = ob * std::min(cop_[gate->FaninGates()[3]->GetGId()][0],
+                                                                         1 - cop_[gate->FaninGates()[3]->GetGId()][0]);
+              }
+            } break;
+            default:
+              LOG_ASSERT(false, "Unidentified primitive.")
+          }
+					for (int fanin_idx = 0; fanin_idx < gate->FaninSize(); fanin_idx++) {
+						if (scoap_r_opt.debug_mode_ && scoap_r_opt.report_debug_mode_cnt_ < scoap_r_opt.report_debug_mode_max_cnt_) {
+							scoap_r_opt.report_debug_mode_cnt_++;
+							LOG_DEBUG("[DEBUG MODE] [COP] fanin idx: {}, gid: {}, gtype: {}, cop[1]: {}",
+												gate->FaninGates()[fanin_idx]->GetInstName(), gate->FaninGates()[fanin_idx]->GetGId(),
+												GType2Name[gate->FaninGates()[fanin_idx]->GetGType()],
+												cop_[gate->FaninGates()[fanin_idx]->GetGId()][1])
+						}
+					}
+        }
+      }
+		end_time = std::chrono::steady_clock::now();
+		if (scoap_r_opt.report_detail_time_ && scoap_r_opt.report_detail_time_cnt_ < scoap_r_opt.report_detail_time_max_cnt_) {
+			auto cost_time = std::chrono::duration<double>(end_time - start_time);
+			LOG_INFO("[REPORT DETAIL RUNTIME] [COP] Finish calculating PrimNetlist::SimulateCOP observe point cost time: {:.5f}s", cost_time.count())
+		}
+}
+
+void PrimNetlist::DumpSCOAP(const std::string &file_path, bool COP) {
+  if (!COP && scoap_.empty()) {
+    SimulateSCOAP();
+  }
+  if (COP && cop_.empty()) {
+    SimulateCOP();
+  }
+  std::ofstream ofs(file_path);
+  if (COP) {
+    ofs << fmt::format("{:<50}{:<15}{:<15}{:<15}", "gate name",
+                       "control 0", "control 1", "observe") << std::endl;
+    for (auto &gptr: GetPrimNetlist()) {
+      auto c0 = cop_[gptr->GetGId()][0];
+      if (c0 >= 0) {
+        c0 = 1 - c0;
+      }
+      ofs << fmt::format("{:<50}{:<15}{:<15}{:<15}", gptr->GetInstName(),
+                         fmt::format("{:.5f}", c0),
+                         fmt::format("{:.5f}", cop_[gptr->GetGId()][0]),
+                         fmt::format("{:.5f}", cop_[gptr->GetGId()][1]))<< std::endl;
+    }
+  } else {
+    ofs << fmt::format("{:<50}{:<15}{:<15}{:<15}", "gate name",
+                       "control 0", "control 1", "observe") << std::endl;
+    for (auto &gptr: GetPrimNetlist()) {
+      ofs << fmt::format("{:<50}{:<15}{:<15}{:<15}", gptr->GetInstName(),
+                         scoap_[gptr->GetGId()][0], scoap_[gptr->GetGId()][1], scoap_[gptr->GetGId()][2])<< std::endl;
+    }
+  }
+
+  ofs.close();
 }
 
 }  // namespace ictest

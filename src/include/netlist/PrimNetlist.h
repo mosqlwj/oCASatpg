@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2023-2025 CASTest Corporation Limited
 // SPDX-FileCopyrightText: 2023-2025 Institute of Computing Technology, Chinese Academy of Sciences
 // SPDX-License-Identifier: LGPL-v3
-
 #ifndef ICTEST_PRIMNETLIST_H
 #define ICTEST_PRIMNETLIST_H
 #include <string>
@@ -12,6 +11,7 @@
 #include "ScanChain.h"
 #include "common/Define.h"
 #include "fault/SAF.h"
+#include "util/Log.h"
 namespace ictest {
 
 // learning analysis
@@ -25,7 +25,6 @@ struct GateStatus {
   bool is_blocked_by_constraint_{false};
 };
 
-// primitive 网表
 class PrimNetlist {
  public:
   PrimNetlist()
@@ -57,8 +56,9 @@ class PrimNetlist {
   // check validation
   bool CheckPrimNetlistValidation();
 
+  std::vector<std::vector<int32_t>> AnalyseCombFeedbackLoop();
 
-  // set/get module name
+    // set/get module name
   void SetTopModName(std::string name) { top_module_name_ = name; }
   inline std::string GetTopModuleName() const { return top_module_name_; }
 
@@ -117,6 +117,7 @@ class PrimNetlist {
   std::unordered_map<int32_t, LogicValue>& GetClkOffState() {
     return clk_off_state_;
   }
+  std::unordered_set<Gate *> &GetMasterClkGates() { return master_clk_gates_; }
   std::unordered_map<int32_t, LogicValue>& GetSE2Values() { return se2values_; }
   std::unordered_map<int32_t, LogicValue>& GetTM2Values() { return tm2values_; }
   std::unordered_map<int32_t, ConstraintValue>& GetCT2Values() {
@@ -143,10 +144,45 @@ class PrimNetlist {
 
   // todo ParseNetlist()
 
+  // Testability Data
+  void MarkClkCone();
+  void SetSeqElement();
+  void SimulateSCOAP();
+  void SimulateCOP();
+  void DumpSCOAP(const std::string &file_path, bool COP = false);
+
+	void SetLevelizeReportOption(bool report_levelize, bool debug_mode, bool r_detail_time, bool r_mem_usage, bool r_func_flow) {
+		report_levelize_ = report_levelize;
+		LOG_TRACE("[TRACE] debug_mode: {}, report_detail_runtime: {}, report_mem_usage: {}, function_flow: {}",
+							debug_mode, r_detail_time, r_mem_usage, r_func_flow)
+		levelize_r_opt.debug_mode_ = debug_mode;
+		levelize_r_opt.report_detail_time_ = r_detail_time;
+		levelize_r_opt.report_mem_usage_ = r_mem_usage;
+		levelize_r_opt.report_func_flow_ = r_func_flow;
+	}
+
+	void SetSCOAPReportOption(bool debug_mode, bool r_detail_time, bool r_mem_usage, bool r_func_flow) {
+		LOG_TRACE("[TRACE] debug_mode: {}, report_detail_runtime: {}, report_mem_usage: {}, function_flow: {}",
+							debug_mode, r_detail_time, r_mem_usage, r_func_flow)
+		scoap_r_opt.debug_mode_ = debug_mode;
+		scoap_r_opt.report_detail_time_ = r_detail_time;
+		scoap_r_opt.report_mem_usage_ = r_mem_usage;
+		scoap_r_opt.report_func_flow_ = r_func_flow;
+	}
+
+	void SetCombLoopCheckReportOption(bool debug_mode, bool r_detail_time, bool r_mem_usage, bool r_func_flow) {
+		LOG_TRACE("[TRACE] debug_mode: {}, report_detail_runtime: {}, report_mem_usage: {}, function_flow: {}",
+							debug_mode, r_detail_time, r_mem_usage, r_func_flow)
+		clc_r_opt.debug_mode_ = debug_mode;
+		clc_r_opt.report_detail_time_ = r_detail_time;
+		clc_r_opt.report_mem_usage_ = r_mem_usage;
+		clc_r_opt.report_func_flow_ = r_func_flow;
+	}
+
  protected:
  private:
   std::string top_module_name_;
-
+  std::unordered_set<Gate *> master_clk_gates_;
   NetlistType netlist_type_{NetlistType::UNKNOWN_CIRCUIT};
   int32_t num_gates_{0};
   int32_t num_pis_{0};
@@ -191,6 +227,29 @@ class PrimNetlist {
   //
   bool has_rising_edge_dffs_{false};
   bool has_falling_edge_dffs_{false};
+
+  // Testability Data
+  std::vector<std::vector<int>> scoap_;
+  std::vector<std::vector<double>> cop_;
+  std::vector<bool> is_seq_element_; // scan dff、nsc dff、dlat : true
+  std::vector<bool> in_clk_cone_;; // scan dff、nsc dff、dlat : true
+  bool report_levelize_{false};
+
+  struct report_option {
+		bool debug_mode_{false};
+		bool report_detail_time_{false};
+		bool report_mem_usage_{false};
+		bool report_func_flow_{false};
+		int report_debug_mode_cnt_ = 0;
+		int report_debug_mode_max_cnt_ = 1000;
+		int report_detail_time_cnt_ = 0;
+		int report_detail_time_max_cnt_ = 1000;
+		int report_func_flow_cnt_ = 0;
+		int report_func_flow_max_cnt_ = 1000;
+  };
+	report_option levelize_r_opt;
+	report_option scoap_r_opt;
+	report_option clc_r_opt;
 };
 }  // namespace ictest
 #endif  // ICTEST_PRIMNETLIST_H

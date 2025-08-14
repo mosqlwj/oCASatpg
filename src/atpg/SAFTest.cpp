@@ -7,6 +7,10 @@
 namespace ictest {
 
 void SAFTest::InitSAFTestStatus() {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+	  report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::InitSAFTestStatus")
+  }
   good_.assign(prim_->NumGates(), LOGIC_x);
   bad_.assign(prim_->NumGates(), LOGIC_x);
   atpg_constrain_value_.assign(prim_->NumGates(), LOGIC_x);
@@ -50,15 +54,29 @@ void SAFTest::InitSAFTestStatus() {
     no_assign_[nsc_dff->GetGId()] = true;
   }
 
-  FindFreeFanoutRegion();
+  if (report_ffr_) {
+    LOG_INFO("{:-^55}", "Start Find Free Fanout Region")
+  }
+  auto start = std::chrono::steady_clock::now();
+  FindFreeFanoutRegion(report_ffr_);
+  if (report_ffr_) {
+    auto end = std::chrono::steady_clock::now();
+    auto duration = std::chrono::duration<double>(end - start);
+    LOG_INFO("RunTime  : {}", fmt::format("{:.5f} s", duration.count()))
+    LOG_INFO("{:-^55}", "Finish Find Free Fanout Region")
+  }
+
   fault_support_region_.resize(free_fanout_regions_.size(), -1);
   already_visited_ffr_.resize(free_fanout_regions_.size(), -1);
 
   ImplyATPGConstraints();
 }
 
-// 约束的蕴含
 void SAFTest::ImplyATPGConstraints() {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+	  report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::ImplyATPGConstraints")
+  }
   pre_imply_ = true;
   std::vector<Gate *> manda_imply_good, manda_imply_bad;
   std::vector<std::pair<Gate *, uint8_t>> uj_good, uj_bad;
@@ -90,6 +108,10 @@ void SAFTest::ImplyATPGConstraints() {
 }
 
 void SAFTest::ResetSAFTestStatus() {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+	  report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::ResetSAFTestStatus")
+  }
   backtracks_ = 0;
   atpg_invokes_++;
   fault_observed_ = false;
@@ -107,6 +129,10 @@ void SAFTest::ResetSAFTestStatus() {
 }
 
 void SAFTest::MarkFaultCone() {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+	  report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::MarkFaultCone")
+  }
   std::queue<Gate *> que;
   que.push(faulty_gate_);
   fault_cone_[faulty_gate_->GetGId()] = atpg_invokes_;
@@ -127,8 +153,11 @@ void SAFTest::MarkFaultCone() {
   }
 }
 
-// 搜索support region
 void SAFTest::FindFaultSupportRegion() {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+	  report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::FindFaultSupportRegion")
+  }
   int ffr_id = gate_ffr_id_[faulty_gate_->GetGId()];
   FreeFanoutRegion *ffr = free_fanout_regions_[ffr_id];
   std::queue<FreeFanoutRegion *> que;
@@ -185,6 +214,10 @@ void SAFTest::FindFaultSupportRegion() {
 }
 
 bool SAFTest::InjectFaultEffectAndMandatory() {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+	  report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::InjectFaultEffectAndMandatory")
+  }
   int faulty_val =
       fault_under_test_->GetSAFType() == SAFType::SA0 ? LOGIC_S1 : LOGIC_S0;
   std::vector<Gate *> manda_imply_good, manda_imply_bad;
@@ -200,6 +233,8 @@ bool SAFTest::InjectFaultEffectAndMandatory() {
     if (faulty_val == LOGIC_S0) {
       return false;
     }
+  }else if(faulty_gate_->GetGType() == GType::G_TIEX){
+      return false;
   }
 
   // UNIQUE SENSITIZATION for faulty gate is necessary!
@@ -275,7 +310,10 @@ bool SAFTest::InjectFaultEffectAndMandatory() {
 }
 
 int SAFTest::TestGen(SAF *target_fault, int max_allowed_backtracks) {
-
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+	  report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::TestGen")
+  }
   int status = NO_TEST;
   max_allowed_backtracks_ = max_allowed_backtracks;
   fault_under_test_ = target_fault;
@@ -323,6 +361,9 @@ int SAFTest::TestGen(SAF *target_fault, int max_allowed_backtracks) {
 }
 
 bool SAFTest::MakeDecision(SplitSiblingTreeNode *dec_node) {
+//  if (report_func_flow_) {
+//    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::MakeDecision")
+//  }
   bool possible = true;
   std::vector<Gate *> good_imply;
   std::vector<Gate *> bad_imply;
@@ -341,7 +382,10 @@ bool SAFTest::MakeDecision(SplitSiblingTreeNode *dec_node) {
     // If propagation node is not initialized,
     // calculate all possible propagation decisions at current state.
     if (!prop_node->initialized()) {
-      ppath = PathOfTransitiveFanout(prop_node->gate_);
+      ppath = PathOfTransitiveFanout(prop_node->gate_, report_spop_);
+      if (report_spop_ && !ppath.empty()) {
+        stored_ppath_.emplace_back(ppath);
+      }
       prop_node->set_dec_paths(ppath);
       prop_node->calc_propagation(driven_table_, gate2scanchainid_, good_, bad_,
                                   fault_cone_, atpg_invokes_,
@@ -513,7 +557,9 @@ bool SAFTest::MakeDecision(SplitSiblingTreeNode *dec_node) {
 }
 
 bool SAFTest::Backtrack() {
-
+//  if (report_func_flow_) {
+//    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::Backtrack")
+//  }
   std::vector<Gate *> imply_good, imply_bad;
   // If decision stack is not empty, try to Backtrack.
 
@@ -567,7 +613,11 @@ bool SAFTest::Backtrack() {
 }
 
 std::vector<std::pair<Gate *, Gate *>>
-SAFTest::PathOfTransitiveFanout(Gate *last_path) {
+SAFTest::PathOfTransitiveFanout(Gate *last_path, bool report_spop) {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_ && report_spop) {
+	  report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::PathOfTransitiveFanout")
+  }
   std::vector<std::pair<Gate *, Gate *>> prop_dec_pairs;
   std::vector<Gate *> transitive_fanouts;
   std::stack<Gate *> stk;
@@ -577,6 +627,7 @@ SAFTest::PathOfTransitiveFanout(Gate *last_path) {
     vis.insert(last_path);
   }
 
+	auto start_time = std::chrono::steady_clock::now();
   while (!stk.empty()) {
     auto gate = stk.top();
     stk.pop();
@@ -585,6 +636,11 @@ SAFTest::PathOfTransitiveFanout(Gate *last_path) {
         (unknown_val(good_[gate->GetGId()]) ||
          unknown_val(bad_[gate->GetGId()]))) {
       transitive_fanouts.emplace_back(gate);
+			if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_ && report_spop) {
+				report_debug_mode_cnt_++;
+				LOG_DEBUG("[DEBUG MODE] [SPOP] transitive_fanouts emplace_back gptr: {}, gtype: {}", gate->GetInstName(),
+									GType2Name[gate->GetGType()])
+			}
       continue;
     } else if ((is_observe_gate_[gate->GetGId()]) &&
                faulty_val(
@@ -600,12 +656,22 @@ SAFTest::PathOfTransitiveFanout(Gate *last_path) {
                  (good_[gate->GetGId()] == bad_[gate->GetGId()]))) {
       for (auto fanout : gate->FanoutGates()) {
         if (!vis.count(fanout) && !OutFaultCone(fanout->GetGId())) {
+					if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_ && report_spop) {
+						report_debug_mode_cnt_++;
+						LOG_DEBUG("[DEBUG MODE] [SPOP] !vis.count(fanout) && !OutFaultCone(fanout->GetGId()), fanout: {}, fanout gid: {}",
+											fanout->GetInstName(), fanout->GetGId())
+					}
           stk.emplace(fanout);
           vis.insert(fanout);
         }
       }
     }
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_ && report_spop) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [SPOP] PathOfTransitiveFanout pop stack cost time: {:.5f}s", cost_time.count())
+	}
   for (auto tf : transitive_fanouts) {
     for (auto fanin : tf->FaninGates()) {
       if (vis.count(fanin)) {
@@ -619,6 +685,9 @@ SAFTest::PathOfTransitiveFanout(Gate *last_path) {
 
 void SAFTest::EliminateUnjustified(
     std::vector<std::pair<Gate *, uint8_t>> &unjustified, bool is_good) {
+//  if (report_func_flow_) {
+//    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::EliminateUnjustified")
+//  }
   // eliminate all unjustified nodes.
   for (int i = 0; i < unjustified.size();) {
     auto eval = EvalGate(unjustified[i].first, is_good);
@@ -635,6 +704,9 @@ void SAFTest::AddToChildrenUnjustified(
     SplitSiblingTreeNode *dec_node,
     std::vector<std::pair<Gate *, uint8_t>> &uj_good,
     std::vector<std::pair<Gate *, uint8_t>> &uj_bad) {
+//  if (report_func_flow_) {
+//    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::AddToChildrenUnjustified")
+//  }
   assert(dec_node);
   std::vector<SplitSiblingTreeNode *> children;
   for (auto item : uj_good) {
@@ -653,6 +725,9 @@ void SAFTest::AddToChildrenUnjustified(
 
 void SAFTest::AddToChildrenPropagation(SplitSiblingTreeNode *dec_node,
                                        Gate *dec_gate) {
+//  if (report_func_flow_) {
+//    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::AddToChildrenPropagation")
+//  }
   assert(dec_node);
   auto child = new SplitPropagationNode(dec_node);
   // set all possible path as alternative decisions of child.
@@ -676,6 +751,9 @@ void SAFTest::MergeImplications(std::vector<Gate *> &imply_good,
 void SAFTest::AddImplicationsToNode(std::vector<Gate *> &imply_good,
                                     std::vector<Gate *> &imply_bad,
                                     SplitSiblingTreeNode *dec_node) {
+//  if (report_func_flow_) {
+//    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::AddImplicationsToNode")
+//  }
   std::vector<Gate *> imply_good_origin, imply_bad_origin;
   dec_node->get_imply(imply_good_origin, imply_bad_origin);
   MergeImplications(imply_good, imply_bad, imply_good_origin, imply_bad_origin);
@@ -684,6 +762,9 @@ void SAFTest::AddImplicationsToNode(std::vector<Gate *> &imply_good,
 
 void SAFTest::ResetImply(std::vector<Gate *> &imply_good,
                          std::vector<Gate *> &imply_bad) {
+//  if (report_func_flow_) {
+//    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::ResetImply")
+//  }
   while (!imply_good.empty()) {
     auto gate = imply_good.back();
     imply_good.pop_back();
@@ -710,6 +791,9 @@ bool SAFTest::Imply(std::vector<Gate *> &imply_good,
                     std::vector<Gate *> &imply_bad,
                     std::vector<std::pair<Gate *, uint8_t>> &uj_good,
                     std::vector<std::pair<Gate *, uint8_t>> &uj_bad) {
+//  if (report_func_flow_) {
+//    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::Imply")
+//  }
   imply_queue_.clear();
   for (auto imply : imply_good) {
     imply_queue_.emplace_back(imply, true);
@@ -729,8 +813,8 @@ bool SAFTest::Imply(std::vector<Gate *> &imply_good,
     bool imply_is_good = imply_item.second;
 
     auto imply_gate_val = GetGateValue(imply_gate, imply_is_good);
-    assert(imply_gate_val < LOGIC_x);
-    assert(!no_assign_[imply_gate->GetGId()]);
+//    assert(imply_gate_val < LOGIC_x);
+//    assert(!no_assign_[imply_gate->GetGId()]);
 
     if (!pre_imply_ &&
         fault_support_region_[gate_ffr_id_[imply_gate->GetGId()]] !=
@@ -872,6 +956,9 @@ bool SAFTest::Imply(std::vector<Gate *> &imply_good,
 std::vector<std::pair<bool, std::pair<Gate *, uint8_t>>>
 SAFTest::BackwardImply(Gate *backward_gate, uint8_t backward_val,
                        bool backward_gate_isgood_) {
+//  if (report_func_flow_) {
+//    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::BackwardImply")
+//  }
   int eval_val = EvalGate(backward_gate, backward_gate_isgood_);
   if (deter_val(eval_val) && eval_val != backward_val) {
     return {{true, {nullptr, LOGIC_CF}}};
@@ -925,6 +1012,9 @@ void SAFTest::AssignImplyValue(
     Gate *gate, uint8_t val, bool is_good, std::vector<Gate *> &imply_good,
     std::vector<Gate *> &imply_bad,
     std::vector<std::pair<Gate *, bool>> &imply_queue) {
+//  if (report_func_flow_) {
+//    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::AssignImplyValue")
+//  }
   AssignGateValue(gate, val, is_good);
   if (is_good) {
     imply_good.emplace_back(gate);
@@ -942,6 +1032,9 @@ void SAFTest::AssignImplyValue(
  * @param is_good
  */
 void SAFTest::AssignGateValue(Gate *gate, uint8_t val, bool is_good) {
+//  if (report_func_flow_) {
+//    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::AssignGateValue")
+//  }
   if (pre_imply_)
     assert(is_good);
   assert(!no_assign_[gate->GetGId()]);
@@ -989,6 +1082,9 @@ bool SAFTest::TargetImplyIsGood(Gate *gate, bool is_good) {
  * evaluated value
  */
 int SAFTest::EvalGate(Gate *gate, bool is_good) {
+//  if (report_func_flow_) {
+//    LOG_INFO("[REPORT FUNCTION FLOW] SAFTest::EvalGate")
+//  }
   int value;
   int size = gate->FaninSize();
   std::vector<int> &values = is_good ? good_ : bad_;

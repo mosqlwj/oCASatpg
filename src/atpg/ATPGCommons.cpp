@@ -10,8 +10,16 @@ namespace ictest {
  * @brief
  * Identify Fanout-free region
  */
-void ATPGCommons::FindFreeFanoutRegion() {
-  gate_ffr_id_.resize(prim_->NumGates());
+void ATPGCommons::FindFreeFanoutRegion(bool report_ffr) {
+	if (report_func_flow_ && report_ffr) {
+		LOG_INFO("[REPORT FUNCTION FLOW] ATPGCommons::FindFreeFanoutRegion")
+	}
+	auto start_time = std::chrono::steady_clock::now();
+
+	if (debug_mode_ && report_ffr) {
+		LOG_DEBUG("[DEBUG MODE] [FFR] gate ffr id resize: {}", prim_->NumGates())
+	}
+	gate_ffr_id_.resize(prim_->NumGates());
   std::queue<Gate *> que;
   int ffr_id = 0;
   FreeFanoutRegion *ffr = nullptr;
@@ -26,8 +34,14 @@ void ATPGCommons::FindFreeFanoutRegion() {
     gate_ffr_id_[po->GetGId()] = ffr_id;
     ffr_id++;
     ffr_output_gate.emplace_back(po);
+		if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_ && report_ffr) {
+			report_debug_mode_cnt_++;
+			LOG_DEBUG("[DEBUG MODE] [FFR] free_fanout_regions_.emplace_back gate: {}, gtype: {}, ffr id: {}",
+								po->GetInstName(), GType2Name[po->GetGType()], ffr_id)
+		}
   }
-
+  
+	auto detail_start_time = std::chrono::steady_clock::now();
   for (auto gate : prim_->GetPrimNetlist()) {
     if (gate->GetGType() == GType::G_XOR || gate->GetGType() == GType::G_XNOR ||
         gate->GetGType() == GType::G_MUX || gate->GetGType() == GType::G_DLAT) {
@@ -40,11 +54,23 @@ void ATPGCommons::FindFreeFanoutRegion() {
         ffr_id++;
 
         ffr_output_gate.emplace_back(fanin);
+        
+				if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_ && report_ffr) {
+					report_debug_mode_cnt_++;
+					LOG_DEBUG("[DEBUG MODE] [FFR] free_fanout_regions_.emplace_back gate: {}, gtype: {}, ffr id: {}",
+										fanin->GetInstName(), GType2Name[fanin->GetGType()], ffr_id)
+				}
       }
     }
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_ && report_ffr) {
+		auto cost_time = std::chrono::duration<double>(end_time - detail_start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [FFR] add po ffr cost time: {:.5f}s", cost_time.count())
+	}
 
-  for (auto &scan_chain : prim_->ScanChains()) {
+	detail_start_time = std::chrono::steady_clock::now();
+	for (auto &scan_chain : prim_->ScanChains()) {
     for (auto scan_cell : scan_chain->ScanChainDFFs()) {
       for (auto ppo : scan_cell->FaninGates()) {
         ffr = new FreeFanoutRegion;
@@ -54,11 +80,23 @@ void ATPGCommons::FindFreeFanoutRegion() {
         gate_ffr_id_[ppo->GetGId()] = ffr_id;
         ffr_id++;
         ffr_output_gate.emplace_back(ppo);
+
+				if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_ && report_ffr) {
+					report_debug_mode_cnt_++;
+					LOG_DEBUG("[DEBUG MODE] [FFR] free_fanout_regions_.emplace_back gate: {}, gtype: {}, ffr id: {}",
+										ppo->GetInstName(), GType2Name[ppo->GetGType()], ffr_id)
+				}
       }
     }
   }
+	end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_ && report_ffr) {
+		auto cost_time = std::chrono::duration<double>(end_time - detail_start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [FFR] add scan chain ffr cost time: {:.5f}s", cost_time.count())
+	}
 
-  for (auto stem : prim_->GetStemGates()) {
+	detail_start_time = std::chrono::steady_clock::now();
+	for (auto stem : prim_->GetStemGates()) {
     ffr = new FreeFanoutRegion;
     ffr->id = ffr_id;
     ffr->stem = stem;
@@ -66,7 +104,17 @@ void ATPGCommons::FindFreeFanoutRegion() {
     gate_ffr_id_[stem->GetGId()] = ffr_id;
     ffr_id++;
     ffr_output_gate.emplace_back(stem);
+		if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_ && report_ffr) {
+			report_debug_mode_cnt_++;
+			LOG_DEBUG("[DEBUG MODE] [FFR] free_fanout_regions_.emplace_back gate: {}, gtype: {}, ffr id: {}",
+								stem->GetInstName(), GType2Name[stem->GetGType()], ffr_id)
+		}
   }
+	end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_ && report_ffr) {
+		auto cost_time = std::chrono::duration<double>(end_time - detail_start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [FFR] add stem ffr cost time: {:.5f}s", cost_time.count())
+	}
 
   for (auto stem : ffr_output_gate) {
     que.push(stem);
@@ -78,6 +126,11 @@ void ATPGCommons::FindFreeFanoutRegion() {
       que.pop();
 
       gate_ffr_id_[gate->GetGId()] = ffr_id;
+			if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_ && report_ffr) {
+				report_debug_mode_cnt_++;
+				LOG_DEBUG("[DEBUG MODE] [FFR] gate: {}, gate_ffr_id_[{}] = {}",
+									gate->GetInstName(), gate->GetGId(), ffr_id)
+			}
       if (gate->GetGType() != GType::G_BRH &&
           gate->GetGType() != GType::G_DFF &&
           gate->GetGType() != GType::G_XOR &&
@@ -107,6 +160,22 @@ void ATPGCommons::FindFreeFanoutRegion() {
       count++;
     }
   }
+
+  if (report_ffr) {
+    LOG_INFO("FFR backtracing mark Region: {}, mark Gate Count: {}, "
+             "total gate count/region: {:.3f}",
+             free_fanout_regions_.size(), count,
+             (float )prim_->GetPrimNetlist().size()/free_fanout_regions_.size())
+  }
+	end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_ffr) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [FFR] ATPGCommons::FindFreeFanoutRegion cost time: {:.5f}s", cost_time.count())
+	}
+	if (report_mem_usage_ && report_ffr) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT MEM USAGE] [FFR] ATPGCommons::FindFreeFanoutRegion mem usage: {}", MemUtil::GetMemUsage())
+	}
 }
 
 /**
@@ -155,7 +224,6 @@ void ATPGCommons::GetRegisterInfo() {
  * Search from clock, stop when encountering DFF/DLATCH
  */
 void ATPGCommons::MarkClkCone() {
-  // 标记函数
   is_clk_cone_.assign(prim_->NumGates(), false);
   std::queue<Gate *> que;
   for (auto &clk : prim_->GetClkGates()) {

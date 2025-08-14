@@ -13,7 +13,6 @@
 
 namespace ictest {
 
-// 固定型故障建模
 class SAF {
  public:
   SAF(Gate* fault_gate, SAFType fault_type, const std::string& fault_name)

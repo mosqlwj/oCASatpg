@@ -57,6 +57,44 @@ public:
   // option
   void SetSimData(SimData *simData) { simdata_ = simData; }
 
+  void SetReportOption(bool r_event_q, bool r_gsim,
+											 bool debug_mode, bool r_detail_time, bool r_mem_usage, bool r_func_flow) {
+		LOG_TRACE("[TRACE] debug_mode: {}, report_detail_runtime: {}, report_mem_usage: {}, function_flow: {}",
+							debug_mode, r_detail_time, r_mem_usage, r_func_flow)
+  	report_event_queue_ = r_event_q;
+  	report_gsim_ = r_gsim;
+	  debug_mode_ = debug_mode;
+	  report_detail_time_ = r_detail_time;
+	  report_mem_usage_ = r_mem_usage;
+	  report_func_flow_ = r_func_flow;
+  }
+
+  void SaveLogicSimMeasurePO(std::vector<std::vector<val64_t>>& po_vals) {
+    po_vals.emplace_back();
+    for (int po_idx = 0; po_idx < prim_netlist_->GetPOGates().size(); po_idx++) {
+      po_vals.back().emplace_back(good_machine_vals_[0][prim_netlist_->GetPOGates()[po_idx]->GetGId()]);
+    }
+  }
+
+  void SaveLogicSimMeasurePPO(std::vector<std::vector<std::vector<val64_t>>> &sc_out_values){
+    sc_out_values.emplace_back();
+    for (int sc_num = 0; sc_num < prim_netlist_->ScanChains().size(); sc_num++) {
+      sc_out_values.back().emplace_back();
+      auto &scan_chain = prim_netlist_->ScanChains()[sc_num];
+      auto test_so_gate = scan_chain->GetScanOutGate();
+      auto &inv_flags = prim_netlist_->GetDffInvFlag();
+      for (int unload_cycle = 0; unload_cycle < scan_chain->GetChainLength(); unload_cycle++) {
+        auto good_dff_val = good_machine_vals_[2][scan_chain->ScanChainDFFs()[unload_cycle]->GetGId()];
+        auto val_str = good_dff_val.ToString();
+        if (inv_flags[scan_chain->ScanChainDFFs()[unload_cycle]->GetGId()]
+        != inv_flags[test_so_gate->GetGId()]) {
+          good_dff_val = ~good_dff_val;
+        }
+        sc_out_values.back().back().emplace_back(good_dff_val);
+      }
+    }
+  }
+
 protected:
   void AllocAllMem();
 
@@ -133,7 +171,19 @@ private:
   uint64_t events_count_ = 0;
   SimData *simdata_{nullptr};
 
-  friend class SAFSimulator;
+  bool report_gsim_{false};
+  bool report_event_queue_{false};
+  bool debug_mode_{false};
+  bool report_detail_time_{false};
+  bool report_mem_usage_{false};
+	bool report_func_flow_{false};
+	int report_debug_mode_cnt_ = 0;
+	int report_debug_mode_max_cnt_ = 1000;
+	int report_detail_time_cnt_ = 0;
+	int report_detail_time_max_cnt_ = 1000;
+	int report_func_flow_cnt_ = 0;
+	int report_func_flow_max_cnt_ = 1000;
+	friend class SAFSimulator;
 };
 } // namespace ictest
 #endif // ICTEST_PPGOODSIMULATOR_H

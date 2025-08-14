@@ -16,7 +16,6 @@
 
 namespace ictest {
 
-// ATPG执行引擎
 class ATPGEngine {
 public:
   ATPGEngine(PrimNetlist *prim, SimEngine *sim, SAFList *saf_list,
@@ -24,7 +23,9 @@ public:
     prim_ = prim;
     sim_ = sim;
     saf_list_ = saf_list;
-    dump_path_ = std::move(dump_path);
+    if (!dump_path.empty()) {
+      dump_path_ = std::move(dump_path);
+    }
     global_option_ = global_option;
   }
 
@@ -55,12 +56,58 @@ public:
   void GenerateFinalSCPatternForSimulation(
       std::vector<std::vector<std::vector<int>>> &atpg_sc_pats);
 
+  void SetReportOption(bool r_event_q, bool r_gsim,
+                       bool r_fsim, bool r_ffr,
+                       bool r_spop, bool debug_mode,
+                       bool r_detail_runtime,
+                       bool r_mem_usage,
+                       bool r_func_flow) {
+    if (sim_) {
+      sim_->SetReportOption(r_event_q, r_gsim, r_fsim, debug_mode,
+                            r_detail_runtime, r_mem_usage, r_func_flow);
+    }
+    report_fsim_ = r_fsim;
+    report_ffr_ = r_ffr;
+    report_spop_ = r_spop;
+		LOG_TRACE("[TRACE] debug_mode: {}, report_detail_runtime: {}, report_mem_usage: {}, function_flow: {}",
+							debug_mode, r_detail_runtime, r_mem_usage, r_func_flow)
+    debug_mode_ = debug_mode;
+    report_detail_time_ = r_detail_runtime;
+    report_mem_usage_ = r_mem_usage;
+    report_func_flow_ = r_func_flow;
+  }
+
+  void DumpATPGPattern(const std::string& file_path) {
+    pattern_parser_.SetReportOption(report_detail_time_, report_mem_usage_, report_func_flow_);
+    pattern_parser_.DumpPatternFile(file_path);
+  }
+
+  auto GetPatternParser() {
+    return &pattern_parser_;
+  }
+
 private:
   PrimNetlist *prim_;
   SimEngine *sim_;
   SAFList *saf_list_;
   std::string dump_path_;
   Option *global_option_;
+
+  PatternParser pattern_parser_;
+
+  bool report_fsim_{false};
+  bool report_ffr_{false};
+  bool report_spop_{false};
+  bool debug_mode_{false};
+  bool report_detail_time_{false};
+  bool report_mem_usage_{false};
+  bool report_func_flow_{false};
+  int report_debug_mode_cnt_ = 0;
+  int report_debug_mode_max_cnt_ = 1000;
+	int report_detail_time_cnt_ = 0;
+	int report_detail_time_max_cnt_ = 1000;
+	int report_func_flow_cnt_ = 0;
+	int report_func_flow_max_cnt_ = 1000;
 };
 } // namespace ictest
 

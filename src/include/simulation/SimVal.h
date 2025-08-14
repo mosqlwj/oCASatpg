@@ -96,8 +96,7 @@ struct SimVal {
   }
 
   base_bit_type GetBitZPos() const {  // only Z is 1 in return uint_64
-    base_bit_type mask = ~(this->v0_ ^ this->v1_);
-    return this->v0_ & mask;
+    return this->v0_ & this->v1_;
   }
 
   //  base_bit_type GetBitXAndZPos() const {  // only x or z is 1 in return uint_64

@@ -7,6 +7,11 @@ namespace ictest {
 
 /// 分配保存逻辑值的数组空间 建立dff slave==>master的虚拟映射
 void GoodSimulator::AllocAllMem() {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+    report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] GoodSimulator::AllocAllMem")
+  }
+  auto start_time = std::chrono::steady_clock::now();
   auto& dffs = prim_netlist_->GetDFFGates();
   slave2master_.resize(prim_netlist_->NumGates());
   for (int i = 0; i < dffs.size(); ++i) {
@@ -16,21 +21,43 @@ void GoodSimulator::AllocAllMem() {
                             std::vector<val64_t>(prim_netlist_->NumGates()));
   good_master_vals_.resize(MAX_FRAME_NUM,
                            std::vector<val64_t>(prim_netlist_->NumDFFs()));
+  auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [GOOD SIM] Reset good machine cost time: {:.5f}s", cost_time.count())
+  }
 }
 
 /// 重置保存逻辑仿真逻辑值的数组的所有值为X
 ///@attention 同时重置了虚拟master的值
 void GoodSimulator::ResetGoodMachine() {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+    report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] GoodSimulator::ResetGoodMachine")
+  }
+  auto start_time = std::chrono::steady_clock::now();
   std::fill(good_master_vals_[FRAME_0].begin(),
             good_master_vals_[FRAME_0].end(), val64_t(0, 0));
   std::fill(good_machine_vals_[FRAME_0].begin(),
             good_machine_vals_[FRAME_0].end(), val64_t(0, 0));
+  auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [GOOD SIM] Reset good machine cost time: {:.5f}s", cost_time.count())
+  }
 }
 /**
  * @brief 重置所有锁存器的逻辑值
  * 将该锁存器及其扇出加入事件队列等待重新计算
  */
 void GoodSimulator::ResetDLatch(const val64_t& init_val, int frame_id) {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+    report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] GoodSimulator::ResetDLatch")
+  }
+  auto start_time = std::chrono::steady_clock::now();
   // latch
   for (int i = 0; i < prim_netlist_->NumDLATs(); ++i) {
     Gate& latch_ptr = *prim_netlist_->GetDLATGates()[i];
@@ -43,11 +70,22 @@ void GoodSimulator::ResetDLatch(const val64_t& init_val, int frame_id) {
       }
     }
   }
+  auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [GOOD SIM] Reset dlatch cost time: {:.5f}s", cost_time.count())
+  }
 }
 /**
  * @brief 重置所有非扫描单元dff的值
  */
 void GoodSimulator::ResetNonScanDFF(const val64_t& init_val, int frame_id) {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+    report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] GoodSimulator::ResetNonScanDFF")
+  }
+  auto start_time = std::chrono::steady_clock::now();
   // latch and non scan dff may could ctrl
   const auto& nsc_dffs = prim_netlist_->GetNonScanDFFGates();
   for (int i = 0; i < nsc_dffs.size(); ++i) {
@@ -65,6 +103,12 @@ void GoodSimulator::ResetNonScanDFF(const val64_t& init_val, int frame_id) {
       AddGateToEventQueue(dff_gptr);
       event_queue_.push(dff_id, dff_gptr.GetDPI());
     }
+  }
+  auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [GOOD SIM] Reset dlatch cost time: {:.5f}s", cost_time.count())
   }
 }
 /**
@@ -93,15 +137,32 @@ void GoodSimulator::ResetAllDFF(const val64_t& init_val, int frame_id) {
  * @brief 逻辑仿真主函数 支持组合电路/全扫描电路仿真
  */
 void GoodSimulator::GoodSimulation(Pattern& sp) {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+    report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] GoodSimulator::GoodSimulation")
+  }
+  auto start_time = std::chrono::steady_clock::now();
   // include load_unload & capture procedure
   // init simulation
   ResetDLatch(val64_t(0, 0), FRAME_0);
   ResetNonScanDFF(val64_t(0, 0), FRAME_0);
   auto& last_pc = sp.GetPattern().back();
   int load_pc_id = -1;
+  static int total_pat_nums = 0;
+
+  auto report_vals = [&](int idx) -> void {
+		if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_) {
+			report_debug_mode_cnt_++;
+			LOG_DEBUG("[DEBUG MODE] pattern id: {}", sp.GetPatternId())
+			for (int i = 0; i < good_machine_vals_[idx].size(); i++) {
+				LOG_DEBUG("[DEBUG MODE] id: {}, val: {}", i, good_machine_vals_[idx][i].ToString())
+			}
+		}
+  };
+
   for (int pc_id = 0; pc_id < sp.GetPattern().size(); ++pc_id) {
     auto& pattern_cycle = sp.GetPattern()[pc_id];
-
+    auto pattern_start = std::chrono::steady_clock::now();
     InitTieVal(pattern_cycle.LastParallelBitIdx(), 0);
     // init scan dff load_unload value
     PatternCycleType pct = pattern_cycle.GetPatternCycleType();
@@ -112,11 +173,34 @@ void GoodSimulator::GoodSimulation(Pattern& sp) {
         break;
       case PatternCycleType::CAPTURE_PCT:
         Capture(pattern_cycle);
+//        report_vals(0);
+//        report_vals(1);
+//        report_vals(2);
         break;
       default:
         LOG_ASSERT(false,
                    "Not support pct : " + std::to_string(static_cast<int>(pct)))
     }
+    if (pct == PatternCycleType::CAPTURE_PCT && report_gsim_) {
+      auto pattern_end = std::chrono::steady_clock::now();
+      auto pattern_cost =
+              std::chrono::duration<double>(pattern_end - pattern_start).count();
+      int curr_pattern_nums = pattern_cycle.LastParallelBitIdx();
+      total_pat_nums += (curr_pattern_nums == 0 ? 1 : curr_pattern_nums);
+      static bool first_run = true;
+      if (first_run) {
+        LOG_INFO("{:-^55}", "Good Simulation Statistics")
+        LOG_INFO("{0:^15}{1:^15}", "total_pat_nums", "cost time")
+      }
+      first_run = false;
+      LOG_INFO("{0:^15}{1:.4f}s", total_pat_nums, pattern_cost);
+    }
+  }
+  auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [GOOD SIM] GoodSimulation cost time: {:.5f}s", cost_time.count())
   }
 }
 
@@ -124,10 +208,21 @@ void GoodSimulator::GoodSimulation(Pattern& sp) {
 ///load 扫描链的值 只支持并行load
 void GoodSimulator::Load(std::vector<std::vector<val64_t>>& load_vals,
                          int shift_nums) {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+    report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] GoodSimulator::Load")
+  }
+  auto start_time = std::chrono::steady_clock::now();
   const int max_shift_cycle_nums = simdata_->max_chain_lenth_;
 
   // 给扫描链dff直接赋值
   ParallelAssignDffs(load_vals, shift_nums);
+  auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [GOOD SIM] Load cost time: {:.5f}s", cost_time.count())
+  }
 }
 
 /**
@@ -138,6 +233,11 @@ void GoodSimulator::Load(std::vector<std::vector<val64_t>>& load_vals,
  */
 void GoodSimulator::ParallelAssignDffs(
     const std::vector<std::vector<val64_t>>& load_vals, int shift_nums) {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+    report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] GoodSimulator::ParallelAssignDffs")
+  }
+  auto start_time = std::chrono::steady_clock::now();
   for (int chain_id = 0; chain_id < simdata_->GetChainNums(); ++chain_id) {
     int max_assign_idx =
         prim_netlist_->ScanChains()[chain_id]->GetChainLength() - shift_nums;
@@ -162,6 +262,12 @@ void GoodSimulator::ParallelAssignDffs(
         event_queue_.push(slave_dff_gptr.GetGId(), slave_dff_gptr.GetDPI());
       }
     }
+  }
+  auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [GOOD SIM] ParallelAssignDffs cost time: {:.5f}s", cost_time.count())
   }
 }
 /**
@@ -204,6 +310,12 @@ void GoodSimulator::LoadScanDFFs(PatternCycle& pc, int frame_id) {
  * 当前仅支持在frame 0 measure，在全局参数option中设置compare_po_value_为true时对比
  */
 void GoodSimulator::Capture(PatternCycle& pattern_cycle) {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+    report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] GoodSimulator::Capture")
+  }
+  auto start_time = std::chrono::steady_clock::now();
+
   for (int frame_id = 0; frame_id < pattern_cycle.GetSize(); frame_id++) {
     if (frame_id == FRAME_0) {
       ForcePIs(pattern_cycle.GetInputVal()[frame_id], 0);
@@ -216,6 +328,12 @@ void GoodSimulator::Capture(PatternCycle& pattern_cycle) {
       EventDriveSim(frame_id);
     }
   }  // end 3-frame
+  auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [GOOD SIM] Capture cost time: {:.5f}s", cost_time.count())
+  }
 }
 
 /**
@@ -228,6 +346,11 @@ void GoodSimulator::Capture(PatternCycle& pattern_cycle) {
  * 后面准备弃用
  */
 void GoodSimulator::ForcePIs(PatternCycle& pattern_cycle, int frame_id) {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+    report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] GoodSimulator::ForcePIs")
+  }
+  auto start_time = std::chrono::steady_clock::now();
   auto& pi_vals = pattern_cycle.GetInputVal()[frame_id];
 
   auto& tie_gates = prim_netlist_->GetTieGates();
@@ -279,6 +402,12 @@ void GoodSimulator::ForcePIs(PatternCycle& pattern_cycle, int frame_id) {
       AddGateToEventQueue(tie_gate);
     }
   }
+  auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [GOOD SIM] Force PIs cost time: {:.5f}s", cost_time.count())
+  }
 }
 
 /**
@@ -290,6 +419,11 @@ void GoodSimulator::ForcePIs(PatternCycle& pattern_cycle, int frame_id) {
  */
 void GoodSimulator::ForcePIs(const std::vector<val64_t>& pi_vals,
                              int frame_id) {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+    report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] GoodSimulator::ForcePIs")
+  }
+  auto start_time = std::chrono::steady_clock::now();
   const auto& pi_gates = prim_netlist_->GetPIGates();
   // force pi
   for (int idx = 0; idx < pi_gates.size(); idx++) {
@@ -301,6 +435,12 @@ void GoodSimulator::ForcePIs(const std::vector<val64_t>& pi_vals,
       AddGateToEventQueue(pi_gptr);
     }
   }
+  auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [GOOD SIM] Force PIs cost time: {:.5f}s", cost_time.count())
+  }
 }
 /**
  * @brief 给PI端口赋值的三个重载函数之一 给特定pi端口赋值
@@ -309,6 +449,11 @@ void GoodSimulator::ForcePIs(const std::vector<val64_t>& pi_vals,
  */
 void GoodSimulator::ForcePIs(std::vector<std::pair<int, val64_t>>& pi2vals,
                              int frame_id) {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+    report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] GoodSimulator::ForcePIs")
+  }
+  auto start_time = std::chrono::steady_clock::now();
   const auto& netlist = prim_netlist_->GetPrimNetlist();
   for (const auto& hold_sig : pi2vals) {
     Gate& active_gptr = *netlist[hold_sig.first];
@@ -316,6 +461,12 @@ void GoodSimulator::ForcePIs(std::vector<std::pair<int, val64_t>>& pi2vals,
     if (is_update) {
       AddGateToEventQueue(active_gptr);
     }
+  }
+  auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [GOOD SIM] Force PIs cost time: {:.5f}s", cost_time.count())
   }
 }
 
@@ -326,6 +477,11 @@ void GoodSimulator::ForcePIs(std::vector<std::pair<int, val64_t>>& pi2vals,
  * @param frame_id 初始化到电路的frame_id对应的值数组
  */
 void GoodSimulator::InitTieVal(int useful_bits, int frame_id) {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+    report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] GoodSimulator::InitTieVal")
+  }
+  auto start_time = std::chrono::steady_clock::now();
   const auto& tie_gates = prim_netlist_->GetTieGates();
   // init tie gate values
   constexpr uint64_t all_one = ~0;
@@ -352,20 +508,46 @@ void GoodSimulator::InitTieVal(int useful_bits, int frame_id) {
     }
 
     bool is_update = UpdateGoodVal(tie_val, tie_gate.GetGId(), frame_id);
+	  if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_) {
+		  report_debug_mode_cnt_++;
+      LOG_DEBUG("[DEBUG MODE] [GOOD SIM] tie gate: {}, tie val: {}", tie_gate.GetInstName(), tie_val.ToString())
+    }
     if (is_update) {
       AddGateToEventQueue(tie_gate);
     }
   }
+  auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [GOOD SIM] Init tie val cost time: {:.5f}s", cost_time.count())
+  }
 }
 
 void GoodSimulator::EventDriveSim(int frame_id) {
+	static bool first_run = true;
+	if (first_run && report_event_queue_ && report_func_flow_) {
+		LOG_DEBUG("[REPORT FUNCTION FLOW] [EVENT QUEUE] EventDriveSim")
+	}
+	auto start_time = std::chrono::steady_clock::now();
   auto& netlist = prim_netlist_->GetPrimNetlist();
   event_queue_.InitCurrLevel(1);
-
+  int cur_level = -1;
+  if (first_run && report_event_queue_) {
+    LOG_INFO("{:-^55}", "Event Drive Fuc")
+  }
   while (!event_queue_.empty()) {
+    if ((int)event_queue_.GetCurrLevel() > cur_level && first_run && report_event_queue_) {
+      LOG_INFO("start to pop level {}", event_queue_.GetCurrLevel())
+      cur_level = event_queue_.GetCurrLevel();
+    }
     int gate_id = event_queue_.pop();
     events_count_++;
     auto& active_gptr = *netlist[gate_id];
+	  if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_) {
+		  report_debug_mode_cnt_++;
+      LOG_DEBUG("[DEBUG MODE] [EVENT QUEUE] event_queue_ front gid: {}, name: {}", gate_id, active_gptr.GetInstName())
+    }
     auto logic_type = active_gptr.GetGType();
 
     // calculate new out put
@@ -385,12 +567,29 @@ void GoodSimulator::EventDriveSim(int frame_id) {
       AddGateToEventQueue(active_gptr);
     }
   }
+  if (first_run && report_mem_usage_) {
+		LOG_INFO("[REPORT MEM USAGE] [EVENT QUEUE] EventDriveSim, mem usage {}", MemUtil::GetMemUsage())
+  }
+	if (first_run && report_detail_time_) {
+		auto end_time = std::chrono::steady_clock::now();
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [EVENT QUEUE] event queue cost time: {:.5f}s", cost_time.count())
+	}
+  if (first_run && report_event_queue_) {
+    LOG_INFO("{:-^55}", "Event Drive Fuc End")
+    first_run = false;
+  }
 }
 
 /// 找到时钟所在的pi value 输入到电路中
 ///@attention 输入向量应该保证在一个capture过程中
 ///电路只有时钟（包括set/reset）端口的值可以发生改变
 void GoodSimulator::PulseCaptureClock(PatternCycle& pc, int frame_id) {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+    report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] GoodSimulator::PulseCaptureClock")
+  }
+  auto start_time = std::chrono::steady_clock::now();
   for (auto& clk_pair : simdata_->clk_to_pi_id_) {
     int clk_id = clk_pair.first;
     int clk_pi_idx = clk_pair.second;
@@ -399,6 +598,12 @@ void GoodSimulator::PulseCaptureClock(PatternCycle& pc, int frame_id) {
     if (is_pulse) {
       AddGateToEventQueue(*prim_netlist_->GetPrimNetlist()[clk_id]);
     }
+  }
+  auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [GOOD SIM] Pulse capture clock cost time: {:.5f}s", cost_time.count())
   }
 }
 
@@ -452,6 +657,10 @@ bool GoodSimulator::UpdateGoodVal(const val64_t& new_value, gid_t gid,
 }
 
 void GoodSimulator::AddGateToEventQueue(Gate& gptr) {
+	if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_) {
+		report_debug_mode_cnt_++;
+    LOG_DEBUG("[DEBUG MODE] [EVENT QUEUE] add gid {} fanout into queue", gptr.GetGId())
+  }
   for (const auto& gate : gptr.FanoutGates()) {
     event_queue_.push(gate->GetGId(), gate->GetDPI());
   }
@@ -465,6 +674,11 @@ bool GoodSimulator::EvalAndUpdate(Gate& gptr, int frame_id) {
 }
 
 void GoodSimulator::ScanChainAnalyse() {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+    report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] GoodSimulator::ScanChainAnalyse")
+  }
+  auto start_time = std::chrono::steady_clock::now();
 //  FUNC_TIME_REPORT_ICT
   ResetGoodMachine();
   std::vector<GateClassify>& marks = simdata_->gate_classify_mark_;
@@ -483,9 +697,20 @@ void GoodSimulator::ScanChainAnalyse() {
   // 统计上升沿下降沿数量
   StatisticChains();
   ResetGoodMachine();
+  auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [GOOD SIM] Scan chain analyse cost time: {:.5f}s", cost_time.count())
+  }
 }
 
 void GoodSimulator::MarkActiveNSC() {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+    report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] GoodSimulator::MarkActiveNSC")
+  }
+  auto start_time = std::chrono::steady_clock::now();
   auto& marks = simdata_->gate_classify_mark_;
   const auto logic_0 = val64_t(0, ~0);
   for (auto nsc_dff : prim_netlist_->GetNonScanDFFGates()) {
@@ -513,9 +738,21 @@ void GoodSimulator::MarkActiveNSC() {
       LOG_INFO("HAS NOT ACT NSC DFF : {}", nsc_gptr.GetInstName())
     }
   }
+  auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [GOOD SIM] Mark active non scan chain dffs cost time: {:.5f}s", cost_time.count())
+  }
 }
 
 void GoodSimulator::StatisticChains() {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+    report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] GoodSimulator::StatisticChains")
+  }
+  auto start_time = std::chrono::steady_clock::now();
+
   const auto& marks = simdata_->gate_classify_mark_;
   int count_sc_falling = 0;
   int count_sc_rising = 0;
@@ -547,6 +784,12 @@ void GoodSimulator::StatisticChains() {
   simdata_->rising_edge_sc_dff_nums = count_sc_rising;
   simdata_->act_falling_edge_nsc_dff_nums = active_nsc_falling_gate;
   simdata_->act_rising_edge_nsc_dff_nums = active_nsc_rising_gate;
+  auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [GOOD SIM] Statistic chains cost time: {:.5f}s", cost_time.count())
+  }
 }
 
 /**

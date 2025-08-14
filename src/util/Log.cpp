@@ -38,8 +38,8 @@ void Log::Init(const std::string& log_path) {
 
   auto logger = std::make_shared<spdlog::logger>(LOG_DEFAULT_LOGGER_NAME,
                                                  sinks.begin(), sinks.end());
-  logger->set_level(spdlog::level::trace);
-  logger->flush_on(spdlog::level::trace);
+  logger->set_level(spdlog::level::info);
+  logger->flush_on(spdlog::level::info);
 
   spdlog::register_logger(logger);
 }

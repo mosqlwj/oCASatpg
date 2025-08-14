@@ -99,6 +99,13 @@ enum class LogicValue {
   UNKNOWN_LOGIC,
 };
 
+static std::unordered_map<LogicValue, std::string> LogicValue2Str{
+        {LogicValue::LOGIC_0, "0"},
+        {LogicValue::LOGIC_1, "1"},
+        {LogicValue::LOGIC_X, "X"},
+        {LogicValue::LOGIC_Z, "Z"},
+};
+
 enum class ConstraintValue {
   // input constraint value
   CT_FREE = 0, // constraint free
@@ -223,7 +230,6 @@ static LogicValue BUF[3] = {
 // TODO
 ////////////////////////////////////////////////////
 // SIM Define
-#define PARALLEL_BIT_SIZE 64
 #define V64_ZERO 0X0
 #define V64_ONE 0XFFFFFFFFFFFFFFFF
 

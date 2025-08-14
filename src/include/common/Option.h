@@ -5,6 +5,9 @@
 #ifndef ICTEST_SIMOPTION_H
 #define ICTEST_SIMOPTION_H
 #include <cstdint>
+#include <fstream>
+#include <sstream>
+#include "util/Log.h"
 
 namespace ictest {
 
@@ -51,6 +54,60 @@ struct Option {
 
   // measure po/ppo for gsim
   std::string out_file_path;
+};
+
+class MemUtil {
+public:
+		static std::string GetMemUsage() {
+			FILE *fp = fopen("/proc/self/status", "r");
+			char line[128];
+			while (fgets(line, 128, fp) != nullptr) {
+				std::string line_str(line);
+				if (line_str.find("VmRSS:") != std::string::npos) {
+					std::stringstream sstream(line_str);
+					std::string tmp_str;
+					sstream >> tmp_str;
+					sstream >> tmp_str;
+					fclose(fp);
+					return fmt::format("{:.4f} MB", double( std::stoull(tmp_str)) / 1024);
+				}
+			}
+			fclose(fp);
+			return "";
+		}
+
+    static uint64_t GetMemUsageKB() {
+      FILE *fp = fopen("/proc/self/status", "r");
+      char line[128];
+      while (fgets(line, 128, fp) != nullptr) {
+        std::string line_str(line);
+        if (line_str.find("VmRSS:") != std::string::npos) {
+          std::stringstream sstream(line_str);
+          std::string tmp_str;
+          sstream >> tmp_str;
+          sstream >> tmp_str;
+          fclose(fp);
+          return std::stoull(tmp_str);
+        }
+      }
+      fclose(fp);
+      return 0;
+    }
+
+    static uint64_t getTotalMemKB() {
+      std::ifstream meminfoFile("/proc/meminfo");
+      std::string line;
+      uint64_t mem = 0;
+      while (std::getline(meminfoFile, line)) {
+        if (line.find("MemTotal:") == 0) {
+          // MemTotal:      16384000 kB
+          std::string value = line.substr(9);
+          mem = std::stoull(value);
+          break;
+        }
+      }
+      return mem;
+    }
 };
 }  // namespace ictest
 #endif  // ICTEST_SIMOPTION_H

@@ -9,6 +9,10 @@
 namespace ictest {
 void SAFList::SetupNetlist(PrimNetlist* primitive_netlist,
                            CellNetlist* cell_netlist) {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] SAFList::SetupNetlist")
+	}
   LOG_ASSERT(primitive_netlist, "ERROR: primitive netlist is nullptr");
   LOG_ASSERT(cell_netlist, "ERROR: cell netlist is nullptr");
   pnlist_ = primitive_netlist;
@@ -18,7 +22,12 @@ void SAFList::SetupNetlist(PrimNetlist* primitive_netlist,
 void SAFList::SetGate2SAFs() { gate2SAFs_.resize(pnlist_->NumGates()); }
 
 void SAFList::SetSAFs() {
-  int fault_id = 0;
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] SAFList::SetSAFs")
+	}
+	auto start_time = std::chrono::steady_clock::now();
+	int fault_id = 0;
   for (auto& group : *eqv_safs_) {
     for (int i = 0; i < group.size(); i++) {
       auto fptr = group[i];
@@ -33,19 +42,48 @@ void SAFList::SetSAFs() {
       uncollapsed_safs_.emplace_back(fptr);
     }
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [EQV FAULT] SAFList::SetSAFs cost time: {:.5f}s", cost_time.count())
+	}
 }
 
-void SAFList::SetInternalSAFs() {
+void SAFList::SetInternalSAFs(bool is_collapsed) {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] SAFList::SetInternalSAFs")
+	}
+  auto start = std::chrono::steady_clock::now();
+  if (is_collapsed) {
+    LOG_INFO("{:-^55}", "Start Generate Eqv SAFs")
+  }
   GenerateEqvSAFs(internal_safs_);
+  auto end = std::chrono::steady_clock::now();
 
   eqv_safs_ = &internal_eqv_safs_;
   SetSAFs();
-
+  if (is_collapsed) {
+    auto duration = std::chrono::duration<double>(end - start);
+    LOG_INFO("RunTime  : {}", fmt::format("{:.5f} s", duration.count()))
+    LOG_INFO("Total faults: {}, collapsed faults: {}, collapse rate: {:.3f}%",
+             internal_safs_.size(), collapsed_safs_.size(), (float )collapsed_safs_.size()/internal_safs_.size()*100)
+    LOG_INFO("{:-^55}", "Finish Generate Eqv SAFs")
+  }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [EQV FAULT] SAFList::SetSAFs cost time: {:.5f}s", cost_time.count())
+	}
 }
 
-// 内部生成故障
 void SAFList::GenerateInternalSAFs() {
-  Gate* gptr = nullptr;
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] SAFList::GenerateInternalSAFs")
+	}
+	auto start_time = std::chrono::steady_clock::now();
+	Gate* gptr = nullptr;
   SAF* fptr = nullptr;
   auto pin_name_map = cnlist_->GetPin2Names();
   // 遍历所有的cell netlist，在cell的输入和输出引脚上生成故障
@@ -116,12 +154,22 @@ void SAFList::GenerateInternalSAFs() {
     GenerateInternalCellSAFs(gptr->GetInstName(), gptr->FaninGates()[0],
                              nullptr, false, -1);
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [EQV FAULT] SAFList::GenerateInternalSAFs cost time: {:.5f}s", cost_time.count())
+	}
 }
 //
 
 void SAFList::GenerateInternalCellSAFs(const std::string& fault_name,
                                        Gate* gptr, Cell* cell_ptr,
                                        bool input_pin, int cell_pin_index) {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] SAFList::GenerateInternalCellSAFs")
+	}
+	auto start_time = std::chrono::steady_clock::now();
   SAF* fptr;
   // 生成位于引脚上的故障
   fptr = GenerateInternalCellPinSAF(fault_name, SAFType::SA0, gptr);
@@ -148,18 +196,38 @@ void SAFList::GenerateInternalCellSAFs(const std::string& fault_name,
   }
   internal_safs_.emplace_back(fptr);
   name2saf_[fault_name + "sa1"] = fptr;
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [EQV FAULT] SAFList::GenerateInternalCellSAFs cost time: {:.5f}s", cost_time.count())
+	}
 }
 
 SAF* SAFList::GenerateInternalCellPinSAF(std::string fault_name, SAFType sa,
                                          Gate* gptr) {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] SAFList::GenerateInternalCellPinSAF")
+	}
+	auto start_time = std::chrono::steady_clock::now();
   auto fptr = new SAF(gptr, sa, fault_name);
   gate2SAFs_[gptr->GetGId()].emplace_back(fptr);
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [EQV FAULT] SAFList::GenerateInternalCellPinSAF cost time: {:.5f}s", cost_time.count())
+	}
   return fptr;
 }
 
 
 
 void SAFList::GenerateEqvSAFs(std::vector<SAF*>& flist) {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] SAFList::GenerateEqvSAFs")
+	}
+	auto start_time = std::chrono::steady_clock::now();
   Gate* gptr;
   // 层级化遍历所有的gate，调用CheckEqvRelation函数处理该门上的故障的等价关系
   for (int v = pnlist_->GetLevelPrimNetlist().size() - 1; v >= 0; v--) {
@@ -191,12 +259,27 @@ void SAFList::GenerateEqvSAFs(std::vector<SAF*>& flist) {
     internal_eqv_safs_[eqv_group_id].emplace_back(fptr);
     fptr->SetSAFEqvGroupId(eqv_group_id);
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [EQV FAULT] SAFList::GenerateEqvSAFs cost time: {:.5f}s", cost_time.count())
+	}
 }
 void SAFList::CheckEqvSAFRelation(Gate* gptr, int sa,
                                   bool optimize_gate_flag = false) {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] SAFList::CheckEqvSAFRelation")
+	}
+
+	auto start_time = std::chrono::steady_clock::now();
   // 根据gate id和sa得出唯一的key，利用该key作为eqv_group_idx_的id
   int hash_key = 2 * gptr->GetGId() + sa;
-
+	if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_) {
+		report_debug_mode_cnt_++;
+		LOG_DEBUG("[DEBUG MODE] [EQV FAULT] CheckEqvSAFRelation gate: {}, gid: {}, type: {}, sa:{}, hash_key: {}", gptr->GetInstName(),
+							gptr->GetGId(), GType2Name[gptr->GetGType()], sa, hash_key)
+	}
   // eqv_group_idx_是hash_key到group_id的映射，代表(gptr, sa)对属于哪个等价故障组
   // eqv_group_存储了该组内所有等价的故障
   // 如果eqv_group_idx_不存在hash_key，说明(gptr,sa)对未被访问过
@@ -291,10 +374,26 @@ void SAFList::CheckEqvSAFRelation(Gate* gptr, int sa,
                             std::to_string(static_cast<int>(gptr->GetGType())));
     }
   }
+	if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_) {
+		report_debug_mode_cnt_++;
+		for (auto key: eqv_group_[id]) {
+			LOG_DEBUG("[DEBUG MODE] [EQV FAULT] CheckEqvSAFRelation eqv_group_[{}] emplace back: {}", id, key)
+		}
+	}
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [EQV FAULT] SAFList::CheckEqvSAFRelation cost time: {:.5f}s", cost_time.count())
+	}
 }
 
 
 void SAFList::FindScanEnablesDISAF(std::unordered_set<int>& gid_visited_map) {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] SAFList::FindScanEnablesDISAF")
+	}
+	auto start_time = std::chrono::steady_clock::now();
   // 用于蕴涵的queue
   std::queue<Gate*> q;
   // 从scan_enable向前蕴涵，直到传播到了类型不是NOT,INV,BRH,ABUF的门。
@@ -390,10 +489,20 @@ void SAFList::FindScanEnablesDISAF(std::unordered_set<int>& gid_visited_map) {
       }
     }
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [EQV FAULT] SAFList::FindScanEnablesDISAF cost time: {:.5f}s", cost_time.count())
+	}
 }
 void SAFList::FindScanChainDISAF(std::unordered_set<int>& gid_visited_map,
                                  std::queue<Gate*>& test_se_imply_q) {
-  // 设置所有的scan_cell的SI Q引脚的sa0/sa1为DI
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] SAFList::FindScanEnablesDISAF")
+	}
+	auto start_time = std::chrono::steady_clock::now();
+	// 设置所有的scan_cell的SI Q引脚的sa0/sa1为DI
   // 设置test_si/test_so的sa0 sa1为DI
   // 将clock/set/reset加入队列
   std::queue<Gate*> q;
@@ -505,10 +614,21 @@ void SAFList::FindScanChainDISAF(std::unordered_set<int>& gid_visited_map,
       }
     }
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [EQV FAULT] SAFList::FindScanChainDISAF cost time: {:.5f}s", cost_time.count())
+	}
 }
 void SAFList::FindTestModeDISAF(std::unordered_set<int>& gid_visited_map,
                                 std::queue<Gate*>& test_se_imply_q) {
-  // if test_mode equal Logic_1 select test mode to run atpg
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] SAFList::FindTestModeDISAF")
+	}
+	auto start_time = std::chrono::steady_clock::now();
+
+	// if test_mode equal Logic_1 select test mode to run atpg
   // then test_mode sa0 fault can be classified to NC or DI
   // 如果test_mode等于LOGIC_1，选择test_mode跑atpg
   // 那么test_mode的sa0应为NC或DI
@@ -580,9 +700,20 @@ void SAFList::FindTestModeDISAF(std::unordered_set<int>& gid_visited_map,
       }
     }
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [EQV FAULT] SAFList::FindTestModeDISAF cost time: {:.5f}s", cost_time.count())
+	}
 }
 void SAFList::FindDISAFs() {
-  std::unordered_set<int> gid_visited_map;
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] SAFList::FindDISAFs")
+	}
+	auto start_time = std::chrono::steady_clock::now();
+
+	std::unordered_set<int> gid_visited_map;
   std::queue<Gate*> test_se_imply_q;
   FindScanEnablesDISAF(gid_visited_map);
   FindScanChainDISAF(gid_visited_map, test_se_imply_q);
@@ -624,6 +755,11 @@ void SAFList::FindDISAFs() {
       }
     }
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [EQV FAULT] SAFList::FindDISAFs cost time: {:.5f}s", cost_time.count())
+	}
 }
 
 

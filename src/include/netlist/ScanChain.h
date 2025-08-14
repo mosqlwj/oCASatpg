@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2023-2025 CASTest Corporation Limited
 // SPDX-FileCopyrightText: 2023-2025 Institute of Computing Technology, Chinese Academy of Sciences
 // SPDX-License-Identifier: LGPL-v3
-
 #ifndef ICTEST_SCANCHAIN_H
 #define ICTEST_SCANCHAIN_H
 #include <cstdint>
@@ -13,7 +12,6 @@
 #include "Gate.h"
 
 namespace ictest {
-  //扫描链
 class ScanChain {
  public:
   ScanChain(const std::string& chain_name, Gate* si, Gate* so)

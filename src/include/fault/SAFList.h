@@ -48,7 +48,6 @@ struct SAF_LEVEL_CMP {
   }
 };
 
-// 固定型故障列表
 class SAFList {
 public:
   SAFList() {}
@@ -75,7 +74,7 @@ public:
   /**
    * @brief 生成內部故障
    */
-  void SetInternalSAFs();
+  void SetInternalSAFs(bool is_collapsed = true);
   void GenerateInternalSAFs();
   SAF *GenerateInternalCellPinSAF(std::string fault_name, SAFType sa,
                                   Gate *gptr);
@@ -95,6 +94,16 @@ public:
    * @param optimize_gate_flag
    */
   void CheckEqvSAFRelation(Gate *gptr, int sa, bool optimize_gate_flag);
+
+	void SetReportOption(bool debug_mode, bool r_detail_time, bool r_mem_usage, bool r_func_flow) {
+		LOG_TRACE("[TRACE] debug_mode: {}, report_detail_runtime: {}, report_mem_usage: {}, function_flow: {}",
+							debug_mode, r_detail_time, r_mem_usage, r_func_flow)
+		debug_mode_ = debug_mode;
+		report_detail_time_ = r_detail_time;
+		report_mem_usage_ = r_mem_usage;
+		report_func_flow_ = r_func_flow;
+	}
+
 
 private:
   /**
@@ -195,6 +204,18 @@ private:
 
   // statistic different SAF type nums
   CountSAFs count_safs_;
+
+	bool debug_mode_{false};
+	bool report_detail_time_{false};
+	bool report_mem_usage_{false};
+	bool report_func_flow_{false};
+	int report_debug_mode_cnt_ = 0;
+	int report_debug_mode_max_cnt_ = 1000;
+	int report_detail_time_cnt_ = 0;
+	int report_detail_time_max_cnt_ = 1000;
+	int report_func_flow_cnt_ = 0;
+	int report_func_flow_max_cnt_ = 1000;
+
 };
 } // namespace ictest
 #endif // ICTEST_SAFLIST_H

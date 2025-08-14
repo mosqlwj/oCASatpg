@@ -29,8 +29,17 @@ class DRC {
   void IdentifyCTs();         // constraint
   void IdentifyScanChains();  // scan chain trace
   void IdentifyNonScanDFFs();
-
+  void IdentifyMasterClks();
   void DumpScanChain(const std::string& scan_chain_file);
+
+	void SetReportOption(bool debug_mode, bool r_detail_time, bool r_mem_usage, bool r_func_flow) {
+		LOG_TRACE("[TRACE] debug_mode: {}, report_detail_runtime: {}, report_mem_usage: {}, function_flow: {}",
+							debug_mode, r_detail_time, r_mem_usage, r_func_flow)
+		debug_mode_ = debug_mode;
+		report_detail_time_ = r_detail_time;
+		report_mem_usage_ = r_mem_usage;
+		report_func_flow_ = r_func_flow;
+	}
 
  private:
   void SortByNames(std::vector<std::string>& names, std::vector<Gate*>& gates);
@@ -42,6 +51,17 @@ class DRC {
  private:
   PrimNetlist* pnlist_{nullptr};
   STILParser* stil_parser_{nullptr};
+
+	bool debug_mode_{false};
+	bool report_detail_time_{false};
+	bool report_mem_usage_{false};
+	bool report_func_flow_{false};
+	int report_debug_mode_cnt_ = 0;
+	int report_debug_mode_max_cnt_ = 1000;
+	int report_detail_time_cnt_ = 0;
+	int report_detail_time_max_cnt_ = 1000;
+	int report_func_flow_cnt_ = 0;
+	int report_func_flow_max_cnt_ = 1000;
 };
 }  // namespace ictest
 #endif  // ICTEST_DRC_H

@@ -9,6 +9,7 @@ namespace ictest{
 
 struct SimReporter {
   std::vector<std::pair<std::string, std::string>> sim_record_;  // key value
+  std::vector<std::pair<std::string, std::string>> intermediate_fsim_record_;
   double cpu_time_{0};
   uint32_t di_nums_{0};
   uint32_t ds_nums_{0};
@@ -39,6 +40,7 @@ struct SimReporter {
     total_pat_num_ = 0;
     cpu_time_=0;
     sim_record_.clear();
+    intermediate_fsim_record_.clear();
   }
 
   void InitReporter(const std::vector<SAF*>& sa_flist) {
@@ -60,6 +62,8 @@ struct SimReporter {
     }
   }
 
+
+  auto GetFSimRecord() {return intermediate_fsim_record_;}
 
   void StatisticSAFList(const std::vector<SAF*>& sa_flist) {
     std::vector<int> statistic(20, 0);

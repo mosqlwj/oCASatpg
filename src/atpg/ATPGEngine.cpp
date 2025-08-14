@@ -13,6 +13,10 @@ namespace ictest {
  * generate test pattern for every fault
  */
 void ATPGEngine::GenerateTestPatternForEveryFaultInList() {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+	  report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] ATPGEngine::GenerateTestPatternForEveryFaultInList")
+  }
   int abort_limit = global_option_->abort_limit_;
   int pattern_per_sim = global_option_->pattern_per_sim_;
   LOG_ASSERT(pattern_per_sim >= 1 && pattern_per_sim <= 64,
@@ -26,6 +30,10 @@ void ATPGEngine::GenerateTestPatternForEveryFaultInList() {
   for (auto fault : uncollapsed_saf_list) {
     if (fault->GetSAFStatus() == SAFStatus::UC) {
       rest_faults.emplace_back(fault);
+      if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_) {
+	      report_debug_mode_cnt_++;
+	      LOG_DEBUG("[DEBUG MODE] [ATPG] fault {} add to reset faults, ready to run atpg", fault->GetSAFName())
+      }
     }
   }
   int num_rest_faults = (int)rest_faults.size();
@@ -36,35 +44,67 @@ void ATPGEngine::GenerateTestPatternForEveryFaultInList() {
   std::vector<std::vector<int>> atpg_sc_pat;
   std::vector<Pattern> patterns;
 
-  PatternParser pp;
-  pp.SetupPrimNetlist(prim_);
-  pp.SetPatternType(PatternType::BASIC_SCAN_PT);
+  auto start_time = std::chrono::steady_clock::now();
+  pattern_parser_.SetReportOption(report_detail_time_, report_mem_usage_, report_func_flow_);
+  pattern_parser_.SetupPrimNetlist(prim_);
+  pattern_parser_.SetPatternType(PatternType::BASIC_SCAN_PT);
+  auto end_time = std::chrono::steady_clock::now();
+  if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+	  report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [ATPG] Pattern parser cost time: {:.5f}s", cost_time.count())
+  }
 
   LOG_INFO("{} ...", "ATPG Start")
-  LOG_INFO("{:^15}{:^15}{:^15}", "total_pat_nums", "detected", "coverage")
-
   auto start = std::chrono::steady_clock::now();
 
+  start_time = std::chrono::steady_clock::now();
   auto *saf_test_generator = new SAFTest(prim_, sim_);
+  saf_test_generator->SetReportOption(report_spop_, report_ffr_,
+																			debug_mode_, report_detail_time_,
+																			report_mem_usage_, report_func_flow_);
   saf_test_generator->InitSAFTestStatus();
+  end_time = std::chrono::steady_clock::now();
+  if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+	  report_detail_time_cnt_++;
+    auto cost_time = std::chrono::duration<double>(end_time - start_time);
+    LOG_INFO("[REPORT DETAIL RUNTIME] [ATPG] saf_test_generator->InitSAFTestStatus cost time: {:.5f}s", cost_time.count())
+  }
 
+  if (report_fsim_) {
+    LOG_INFO("{:-^55}", "Fault Simulation Statistics")
+    LOG_INFO("{0:^15}{1:^15}{2:^15}{3:^15}", "total_pat_nums", "dt faults", "coverage", "cost time");
+  }
+  double coverage=0;
   for (int f_id = 0; f_id < num_rest_faults; f_id++) {
+    start_time = std::chrono::steady_clock::now();
     int rand_idx = rand() % (num_rest_faults - f_id) + f_id;
     std::swap(rest_faults[f_id], rest_faults[rand_idx]);
     auto *target_fault = rest_faults[f_id];
     if (target_fault->GetSAFStatus() != SAFStatus::UC) {
       continue;
     }
-
+	  if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_) {
+		  report_debug_mode_cnt_++;
+		  LOG_DEBUG("[DEBUG MODE] [ATPG] fault {} run TestGen, abort_limit: {}", target_fault->GetSAFName(), abort_limit)
+	  }
     atpg_status = saf_test_generator->TestGen(target_fault, abort_limit);
 
     if (atpg_status == OVER_BACKTRACK) {
       target_fault->SetSAFStatus(SAFStatus::ATPG_ABORT);
-      continue;
+	    if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_) {
+		    report_debug_mode_cnt_++;
+		    LOG_DEBUG("[DEBUG MODE] [ATPG] Set fault {} ATPG_ABORT", target_fault->GetSAFName())
+	    }
+	    continue;
     }
     if (atpg_status == NO_TEST) {
       target_fault->SetSAFStatus(SAFStatus::RE);
-      continue;
+	    if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_) {
+		    report_debug_mode_cnt_++;
+		    LOG_DEBUG("[DEBUG MODE] [ATPG] Set fault {} RE", target_fault->GetSAFName())
+	    }
+	    continue;
     }
 
     assert(atpg_status == TEST_FOUND);
@@ -78,27 +118,86 @@ void ATPGEngine::GenerateTestPatternForEveryFaultInList() {
     if (num_curr_pattern == pattern_per_sim) {
       num_total_pattern += num_curr_pattern;
       GenerateFinalSCPatternForSimulation(atpg_sc_pats);
-      pp.LoadInternalFullScanPatternForSAF(atpg_pi_pats, atpg_sc_pats, patterns,
+      pattern_parser_.LoadInternalFullScanPatternForSAF(atpg_pi_pats, atpg_sc_pats, patterns,
                                            true);
-      sim_->RunSAFSimulation(patterns, uncollapsed_saf_list, true);
+	    if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_) {
+		    report_debug_mode_cnt_++;
+		    LOG_DEBUG("[DEBUG MODE] [ATPG] Run SAF Sim")
+	    }
+      coverage=sim_->RunSAFSimulation(patterns, uncollapsed_saf_list, true, &uncollapsed_saf_list);
+	    std::vector<std::vector<val64_t>> po_vals;
+      std::vector<std::vector<std::vector<val64_t>>> ppo_vals;
+      sim_->SaveLogicSimMeasurePO(po_vals);
+      sim_->SaveLogicSimMeasurePPO(ppo_vals);
+      pattern_parser_.AddLastPatternsPOPPOValue(po_vals, ppo_vals);
       atpg_pi_pats.clear();
       atpg_sc_pats.clear();
       patterns.clear();
     }
+    end_time = std::chrono::steady_clock::now();
+    if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+	    report_detail_time_cnt_++;
+      auto cost_time = std::chrono::duration<double>(end_time - start_time);
+      LOG_INFO("[REPORT DETAIL RUNTIME] [ATPG] Gen pattern for fault {} cost time: {:.5f}s", target_fault->GetSAFName(), cost_time.count())
+    }
+//    LOG_INFO("total : {} mb",MemUtil::getTotalMemKB()/1024)
+    if(coverage>0.9001 && ((double )MemUtil::GetMemUsageKB()/(double)MemUtil::getTotalMemKB())>0.3){
+      LOG_ERROR("OOML : stop pattern gen")
+      break;
+    }
+  }
+  if (report_spop_) {
+    LOG_INFO("SPOP REPORT: ")
+    auto stored_ppath = saf_test_generator->GetStoredPPath();
+    for (int i = 0; i < stored_ppath.size(); i++) {
+      LOG_INFO("single path oriented fault effect propagation: ")
+      for (int j = 0; j < stored_ppath[i].size(); j++) {
+  //        LOG_INFO("single path oriented fault effect propagation: ")
+        LOG_INFO("< {}({}), {}({}) >", stored_ppath[i][j].first->GetGId(), stored_ppath[i][j].first->GetInstName(),
+                 stored_ppath[i][j].second->GetGId(), stored_ppath[i][j].second->GetInstName())
+      }
+      LOG_INFO("end!")
+    }
   }
   num_curr_pattern = static_cast<int>(atpg_pi_pats.size());
   if (num_curr_pattern) {
+    start_time = std::chrono::steady_clock::now();
     num_total_pattern += num_curr_pattern;
     GenerateFinalSCPatternForSimulation(atpg_sc_pats);
-    pp.LoadInternalFullScanPatternForSAF(atpg_pi_pats, atpg_sc_pats, patterns,
+    pattern_parser_.LoadInternalFullScanPatternForSAF(atpg_pi_pats, atpg_sc_pats, patterns,
                                          true);
-    sim_->RunSAFSimulation(patterns, rest_faults, true);
+    sim_->RunSAFSimulation(patterns, rest_faults, true, &uncollapsed_saf_list);
+    std::vector<std::vector<val64_t>> po_vals;
+    std::vector<std::vector<std::vector<val64_t>>> ppo_vals;
+    sim_->SaveLogicSimMeasurePO(po_vals);
+    sim_->SaveLogicSimMeasurePPO(ppo_vals);
+    pattern_parser_.AddLastPatternsPOPPOValue(po_vals, ppo_vals);
     atpg_pi_pats.clear();
     atpg_sc_pats.clear();
     patterns.clear();
+    end_time = std::chrono::steady_clock::now();
+    if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+	    report_detail_time_cnt_++;
+      auto cost_time = std::chrono::duration<double>(end_time - start_time);
+      LOG_INFO("[REPORT DETAIL RUNTIME] [ATPG] Load pattern and run sim cost time: {:.5f}s", cost_time.count())
+    }
   }
+
+//  if (report_fsim_) {
+//    LOG_INFO("{:-^55}", "Fault Simulation Statistics")
+//    LOG_INFO("{0:^15}{1:^15}{2:^15}{3:^15}", "total_pat_nums", "dt faults", "coverage", "cost time");
+//    auto fsim_record = sim_->GetFSimRecord();
+//    for (int i = 0; i < fsim_record.size(); i += 4) {
+//      LOG_INFO("{0:^15}{1:^15}{2:^15}{3:^15}", fsim_record[i + 0].second, fsim_record[i + 1].second,
+//               fsim_record[i + 2].second, fsim_record[i + 3].second)
+//    }
+//  }
   auto end = std::chrono::steady_clock::now();
   auto duration = std::chrono::duration<double>(end - start);
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+	  report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] ATPGEngine::ReportSAFaultStatistics")
+  }
   ReportSAFaultStatistics(uncollapsed_saf_list,
                           "Uncollapsed Stuck-at Fault Summary Report");
 
@@ -114,6 +213,13 @@ void ATPGEngine::GenerateTestPatternForEveryFaultInList() {
  * @param report
  */
 void ATPGEngine::DumpSAFList() {
+  if (dump_path_.empty()) {
+    return;
+  }
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+	  report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] ATPGEngine::DumpSAFList")
+  }
   std::ofstream dump_ofs;
   //  RemoveDir(dump_path_);
   if (access(dump_path_.c_str(), F_OK) == -1) {
@@ -310,6 +416,10 @@ void ATPGEngine::ReportSAFaultStatistics(std::vector<SAF *> &saflist,
  */
 void ATPGEngine::GenerateSCPatForSA(
     SAFTest *saf_test_generator, std::vector<std::vector<int>> &atpg_sc_pat) {
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+	  report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] ATPGEngine::GenerateSCPatForSA")
+  }
   atpg_sc_pat.resize(prim_->ScanChains().size());
   for (int i = 0; i < prim_->ScanChains().size(); ++i) {
     int chain_length = (int)prim_->ScanChains()[i]->GetChainLength();
@@ -333,8 +443,10 @@ void ATPGEngine::GenerateSCPatForSA(
  */
 void ATPGEngine::GeneratePIPatForSA(
     SAFTest *saf_test_generator, std::vector<std::vector<int>> &atpg_pi_pat) {
-
-  // 获取pi向量    
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+	  report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] ATPGEngine::GeneratePIPatForSA")
+  }
   atpg_pi_pat.resize(prim_->NumPIs(), std::vector<int>(3, LOGIC_x));
   for (int p_id = 0; p_id < prim_->GetPIGates().size(); p_id++) {
     auto pi_gate = prim_->GetPIGates()[p_id];
@@ -375,7 +487,10 @@ void ATPGEngine::GeneratePIPatForSA(
  */
 void ATPGEngine::GenerateFinalSCPatternForSimulation(
     std::vector<std::vector<std::vector<int>>> &atpg_sc_pats) {
-  // 获取扫描单元向量
+  if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+	  report_func_flow_cnt_++;
+    LOG_INFO("[REPORT FUNCTION FLOW] ATPGEngine::GenerateFinalSCPatternForSimulation")
+  }
   for (auto &sc_pat : atpg_sc_pats) {
     for (int i = 0; i < prim_->ScanChains().size(); ++i) {
       for (int j = 0; j < prim_->ScanChains()[i]->ScanChainDFFs().size(); ++j) {

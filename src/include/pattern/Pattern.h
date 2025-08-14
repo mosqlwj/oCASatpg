@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2023-2025 CASTest Corporation Limited
 // SPDX-FileCopyrightText: 2023-2025 Institute of Computing Technology, Chinese Academy of Sciences
 // SPDX-License-Identifier: LGPL-v3
-
 #ifndef ICTEST_PATTERN_H
 #define ICTEST_PATTERN_H
 #include <string>
@@ -166,6 +165,10 @@ class Pattern {
 class PatternParser {
  public:
   inline void SetupPrimNetlist(PrimNetlist* pnlist) {
+    if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+	    report_func_flow_cnt_++;
+      LOG_INFO("[REPORT FUNCTION FLOW] PatternParser::SetupPrimNetlist")
+    }
     LOG_ASSERT(pnlist, "ERROR: prim netlist is nullptr");
     pnlist_ = pnlist;
   }
@@ -175,8 +178,21 @@ class PatternParser {
     return parallel_pattern_sets_;
   }
 
+  void SetReportOption(bool r_detail_time, bool r_mem_usage, bool r_func_flow) {
+		LOG_TRACE("[TRACE] report_detail_runtime: {}, report_mem_usage: {}, function_flow: {}",
+							r_detail_time, r_mem_usage, r_func_flow)
+    report_detail_time_ = r_detail_time;
+    report_mem_usage_ = r_mem_usage;
+    report_func_flow_ = r_func_flow;
+  }
   // set pattern type from different circuit type
-  inline void SetPatternType(PatternType ptype) { ptype_ = ptype; }
+  inline void SetPatternType(PatternType ptype) {
+    if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+	    report_func_flow_cnt_++;
+      LOG_INFO("[REPORT FUNCTION FLOW] PatternParser::SetPatternType")
+    }
+    ptype_ = ptype;
+  }
   inline PatternType GetPatternType() { return ptype_; }
 
   // get internal com patterns from ATPG
@@ -228,10 +244,52 @@ class PatternParser {
                                  std::vector<Pattern>& serial_patterns);
 
   // report输出到终端
-  void ReportPattern();
+  void ReportPattern(bool report_sim_val = false);
   // dump向量到文件
-  void DumpPatternFile(std::vector<Pattern>& serial_pattern_set,
-                       const std::string& pattern_file);
+  void DumpPatternFile(const std::string& pattern_file);
+  void DumpPatternFile(const std::string& pattern_file, std::vector<int> &pat2ignore);
+  void SetParallelBitSize(int p_bit_s) {
+    PARALLEL_BIT_SIZE = p_bit_s;
+  }
+
+  void AddLastPatternsPOPPOValue(std::vector<std::vector<val64_t>>& po_vals,
+                                 std::vector<std::vector<std::vector<val64_t>>> &sc_out_values) {
+    if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+	    report_func_flow_cnt_++;
+      LOG_INFO("[REPORT FUNCTION FLOW] PatternParser::AddLastPatternsPOPPOValue")
+    }
+    for (int i = 0; i < po_vals.size(); i++) {
+      auto total_pat_idx = serial_pattern_sets_.size() - po_vals.size() * PARALLEL_BIT_SIZE + i;
+      for (int j = total_pat_idx; j < total_pat_idx + PARALLEL_BIT_SIZE; j++) {
+        for (int po_idx = 0; po_idx < po_vals[i].size(); po_idx++) {
+          auto po_val = po_vals[i][po_idx];
+//          auto po_val_str = po_val.ToString();
+          auto sig_po_val = GetOneBit(po_val, PARALLEL_BIT_SIZE - 1 - (j % PARALLEL_BIT_SIZE));
+//          auto sig_po_val_str = sig_po_val.ToString();
+          for (int pc_idx = 0; pc_idx < serial_pattern_sets_[j].GetPattern().size(); pc_idx++) {
+            auto &pc = serial_pattern_sets_[j].GetPattern()[pc_idx];
+            if (pc.GetPatternCycleType() == PatternCycleType::CAPTURE_PCT) {
+              pc.AddOutputVal(0, sig_po_val);
+            }
+          }
+        }
+        for (int sc_idx = 0; sc_idx < sc_out_values[i].size(); sc_idx++) {
+          for (int dff_idx = 0; dff_idx < sc_out_values[i][sc_idx].size(); dff_idx++) {
+            auto ppo_val = sc_out_values[i][sc_idx][dff_idx];
+//            auto ppo_val_str = ppo_val.ToString();
+            auto sig_ppo_val = GetOneBit(ppo_val, PARALLEL_BIT_SIZE - 1 - (j % PARALLEL_BIT_SIZE));
+//            auto sig_ppo_val_str = sig_ppo_val.ToString();
+            for (int pc_idx = 0; pc_idx < serial_pattern_sets_[j].GetPattern().size(); pc_idx++) {
+              auto &pc = serial_pattern_sets_[j].GetPattern()[pc_idx];
+              if (pc.GetPatternCycleType() == PatternCycleType::LOAD_UNLOAD_PCT) {
+                pc.AddOutputVal(sc_idx, sig_ppo_val);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
 
  private:
   PrimNetlist* pnlist_{nullptr};
@@ -239,6 +297,17 @@ class PatternParser {
   std::vector<Pattern> serial_pattern_sets_;
   // only support com and full scan circuit
   std::vector<Pattern> parallel_pattern_sets_;
+
+  int PARALLEL_BIT_SIZE = 64;
+  bool report_detail_time_{false};
+  bool report_mem_usage_{false};
+  bool report_func_flow_{false};
+	int report_debug_mode_cnt_ = 0;
+	int report_debug_mode_max_cnt_ = 1000;
+	int report_detail_time_cnt_ = 0;
+	int report_detail_time_max_cnt_ = 1000;
+	int report_func_flow_cnt_ = 0;
+	int report_func_flow_max_cnt_ = 1000;
 };
 }  // namespace ictest
 #endif  // ICTEST_PATTERN_H

@@ -15,6 +15,7 @@ void DRC::RunDRC() {
   IdentifyPIs();
   IdentifyPOs();
   IdentifyCLKs();
+  IdentifyMasterClks();
   IdentifySE();
   IdentifyTM();
   IdentifyCTs();
@@ -24,6 +25,11 @@ void DRC::RunDRC() {
 
 void DRC::SortByNames(std::vector<std::string>& names,
                       std::vector<Gate*>& gates) {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] DRC::SortByNames")
+	}
+	auto start_time = std::chrono::steady_clock::now();
   LOG_ASSERT(names.size() == gates.size(),
              "ERROR: pin names size not match gates size");
   std::unordered_map<std::string, Gate*> index_map;
@@ -40,18 +46,48 @@ void DRC::SortByNames(std::vector<std::string>& names,
       gates[i] = gptr;
     }
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [DRC] DRC::SortByNames cost time: {:.5f}s", cost_time.count())
+	}
 }
 
 void DRC::IdentifyPIs() {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] DRC::IdentifyPIs")
+	}
+	auto start_time = std::chrono::steady_clock::now();
   SortByNames(stil_parser_->PINames(), pnlist_->GetPIGates());
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [DRC] DRC::IdentifyPIs cost time: {:.5f}s", cost_time.count())
+	}
 }
 
 void DRC::IdentifyPOs() {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] DRC::IdentifyPOs")
+	}
+	auto start_time = std::chrono::steady_clock::now();
   SortByNames(stil_parser_->PONames(), pnlist_->GetPOGates());
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [DRC] DRC::IdentifyPOs cost time: {:.5f}s", cost_time.count())
+	}
 }
 
 // TODO(wsl): default value?
 void DRC::IdentifyCTs() {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] DRC::IdentifyCTs")
+	}
+	auto start_time = std::chrono::steady_clock::now();
   auto& ct_values = stil_parser_->CT2Value();
   for (auto& ct : ct_values) {
     auto& ct_name = ct.first;
@@ -77,9 +113,19 @@ void DRC::IdentifyCTs() {
       LOG_ASSERT(false, "ERROR: unsupported .ictest.spf constraint value");
     }
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [DRC] DRC::IdentifyCTs cost time: {:.5f}s", cost_time.count())
+	}
 }
 
 void DRC::IdentifyTM() {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] DRC::IdentifyTM")
+	}
+	auto start_time = std::chrono::steady_clock::now();
   auto& tm_values = stil_parser_->TM2Value();
   for (auto& tm : tm_values) {
     auto& tm_name = tm.first;
@@ -97,9 +143,19 @@ void DRC::IdentifyTM() {
       LOG_ASSERT(false, "ERROR: unsupported .ictest.spf test mode value");
     }
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [DRC] DRC::IdentifyTM cost time: {:.5f}s", cost_time.count())
+	}
 }
 
 void DRC::IdentifySE() {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] DRC::IdentifySE")
+	}
+	auto start_time = std::chrono::steady_clock::now();
   auto& se_values = stil_parser_->SE2Value();
   for (auto& se : se_values) {
     auto& se_name = se.first;
@@ -117,9 +173,19 @@ void DRC::IdentifySE() {
       LOG_ASSERT(false, "ERROR: unsupported .ictest.spf scan enable value");
     }
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [DRC] DRC::IdentifySE cost time: {:.5f}s", cost_time.count())
+	}
 }
 
 void DRC::IdentifyCLKs() {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] DRC::IdentifyCLKs")
+	}
+	auto start_time = std::chrono::steady_clock::now();
   auto& clk2offstate = stil_parser_->CLK2Offstate();
   for (auto& clk : clk2offstate) {
     auto& clk_name = clk.first;
@@ -137,15 +203,26 @@ void DRC::IdentifyCLKs() {
       LOG_ASSERT(false, "ERROR: unsupported .ictest.spf clock value");
     }
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [DRC] DRC::IdentifyCLKs cost time: {:.5f}s", cost_time.count())
+	}
 }
 
 void DRC::IdentifyScanChains() {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] DRC::IdentifyScanChains")
+	}
+	auto start_time = std::chrono::steady_clock::now();
   std::vector<uint8_t> inv_dff_flag(pnlist_->GetPrimNetlist().size(),0);
   auto& scan_chain_defs = stil_parser_->ScanChainDefs();
   auto& pipo_gates = pnlist_->GetNetName2PIPO();
   auto& scan_chains = pnlist_->ScanChains();
   int inv_nums = 0;
   bool is_mux_a = false;
+  int chain_id=0;
   for (const auto& scan_chain_def : scan_chain_defs) {
     Gate* si_gate = pipo_gates[scan_chain_def.si_name_];
     //    Gate* so_gate = pipo_gates[scan_chain_def.so_name_];
@@ -156,6 +233,11 @@ void DRC::IdentifyScanChains() {
         break;
       }
     }
+		if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_) {
+			report_debug_mode_cnt_++;
+			LOG_DEBUG("[DEBUG MODE] [DRC] create new scan chain, si: {}, so: {}, chain name: {}", si_gate->GetInstName(),
+								so_gate->GetInstName(), scan_chain_def.chain_name_)
+		}
     ScanChain* scan_chain =
         new ScanChain(scan_chain_def.chain_name_, si_gate, so_gate);
 
@@ -166,6 +248,11 @@ void DRC::IdentifyScanChains() {
     while (!gate_queue.empty()) {
       auto gate = gate_queue.front();
       gate_queue.pop();
+
+			if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_) {
+				report_debug_mode_cnt_++;
+				LOG_DEBUG("[DEBUG MODE] [DRC] scan chain tracing front gate: {}, gtype: {}", gate->GetInstName(), GType2Name[gate->GetGType()])
+			}
 
       Gate* fanin;
       LOG_ASSERT(gate != nullptr,
@@ -241,6 +328,11 @@ void DRC::IdentifyScanChains() {
           inv_dff_flag[gptr->GetGId()]=1;
         }
       }
+			if (debug_mode_ && report_debug_mode_cnt_ < report_debug_mode_max_cnt_) {
+				report_debug_mode_cnt_++;
+				LOG_DEBUG("[DEBUG MODE] [DRC] scan chain inv tracing  gate: {}, inv_nums: {}, inv flag: {}",
+									gptr->GetInstName(), inv_nums, inv_dff_flag[gptr->GetGId()])
+			}
     }
     pnlist_->GetDffInvFlag()=inv_dff_flag;
     for(uint32_t i=0;i<sc_dff_nums;++i){
@@ -252,10 +344,21 @@ void DRC::IdentifyScanChains() {
       }
     }
     scan_chains.emplace_back(scan_chain);
+    LOG_INFO("Scan chain {} trace succeed with {} dff",chain_id,scan_chains.back()->ScanChainDFFs().size())
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [DRC] DRC::IdentifyScanChains cost time: {:.5f}s", cost_time.count())
+	}
 }
 
 void DRC::IdentifyNonScanDFFs() {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] DRC::IdentifyNonScanDFFs")
+	}
+	auto start_time = std::chrono::steady_clock::now();
   auto& dff_gates = pnlist_->GetDFFGates();
   auto& non_dff_gates = pnlist_->GetNonScanDFFGates();
   auto& scan_chains = pnlist_->ScanChains();
@@ -274,6 +377,30 @@ void DRC::IdentifyNonScanDFFs() {
       non_dff_gates.emplace_back(dff_gate);
     }
   }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [DRC] DRC::IdentifyNonScanDFFs cost time: {:.5f}s", cost_time.count())
+	}
+}
+
+void DRC::IdentifyMasterClks() {
+	if (report_func_flow_ && report_func_flow_cnt_ < report_func_flow_max_cnt_) {
+		report_func_flow_cnt_++;
+		LOG_INFO("[REPORT FUNCTION FLOW] DRC::IdentifyMasterClks")
+	}
+	auto start_time = std::chrono::steady_clock::now();
+  auto &master_clk_names = stil_parser_->master_clk_names_;
+  auto &pipo_gates = pnlist_->GetNetName2PIPO();
+  for (auto &master_clk_name: master_clk_names) {
+    Gate *master_clk_gate = pipo_gates[master_clk_name];
+    pnlist_->GetMasterClkGates().insert(master_clk_gate);
+  }
+	auto end_time = std::chrono::steady_clock::now();
+	if (report_detail_time_ && report_detail_time_cnt_ < report_detail_time_max_cnt_) {
+		auto cost_time = std::chrono::duration<double>(end_time - start_time);
+		LOG_INFO("[REPORT DETAIL RUNTIME] [DRC] DRC::IdentifyMasterClks cost time: {:.5f}s", cost_time.count())
+	}
 }
 
 void DRC::DumpScanChain(const std::string& scan_chain_file) {
