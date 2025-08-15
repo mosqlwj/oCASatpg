@@ -48,7 +48,7 @@ make
 ## Example
 run in `terminal`
 ```shell
-./TestShell -e ./example/script/s38584.tcl  -o ./out
+./TestShell -e ./example/script/s38584.tcl  -o ./out/s38584.log
 ```
 
 

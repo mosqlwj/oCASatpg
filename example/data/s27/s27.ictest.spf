@@ -1,7 +1,0 @@
-add_pi CLK NET_1 NET_2 NET_3 NET_4 test_si test_se
-add_po NET_18 test_so
-add_si test_si
-add_so test_so
-add_clk CLK 0
-add_scan_chain 1 test_si test_so
-add_se test_se 1
